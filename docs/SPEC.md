@@ -95,7 +95,7 @@ Sampling parameters are no longer settable on current models, so stability is *m
 | Stability flip rate | Can they rely on reruns? | §6.4 |
 | Cost per 1,000 items, wall time | Budget reality for lean teams | From `usage` |
 
-Small-sample rule: if the test split has fewer than ~30 positive items, the report says so in red and widens nothing silently.
+Small-sample rule: if the scored split has fewer than ~30 positive items, the report says so in red and widens nothing silently. It also says how many includes it would take to show the recall target at all: with none missed, the Wilson low end is n / (n + 1.96²), so 95% needs at least 73. (Built in M3.)
 
 ## 8. Failure analysis
 
@@ -108,13 +108,20 @@ Ground-truth errors get their own category. In screening datasets, some "Claude 
 
 ## 9. The report
 
-Single HTML file, readable by a program lead in 3 minutes:
+Single HTML file, readable by a program lead in 3 minutes. Self-contained (no external requests), prints cleanly, light and dark. Built in M3: `fieldcheck report RUN_FOLDER`.
 
 1. **Verdict card:** for example, *"Suitable as a second screener alongside one human, or as a first-pass filter with human review of excludes. Not suitable as the sole screener: recall 93% (89–96%) is below your 95% target."*
-2. Headline metrics with CIs, compared to the human-human baseline.
+   Verdict logic (`verdict.py`, pure and tested) picks the most trusting mode whose bar the evidence clears, judged on the **low end** of recall's 95% Wilson interval, with `unsure` sent to a person:
+   - sole screener: low end ≥ the recall target (default 95%; `recall_target` in the config or `--recall-target`)
+   - second screener: low end ≥ 80% (`--second-screener-recall`; never above the target)
+   - first-pass filter with human review of excludes: Cohen's κ bootstrap low end > 0.20, i.e. clearly better than chance
+   - otherwise not suitable; with no includes scored, "can't judge yet"
+
+   The verdict is marked provisional on a dev (or mixed) split and below 30 includes. The card shows a one-sentence version for the program lead, the recall interval against each bar, and a table of which bars passed. Results are shown both with `unsure` (and unanswered records) sent to a person and with Claude alone. A threshold suggestion from the confidence sweep is shown separately, labelled as tuned on the same data.
+2. Headline metrics with CIs, compared to the human-human baseline (or a plain statement that there isn't one). Also unanswered outcomes (refused, truncated, invalid, errored), fallback-model answers, and cost per 1,000 items.
 3. Model comparison table (quality × cost).
-4. Failure taxonomy with examples.
-5. Limitations, always present: contamination risk, sample size, dataset shift, what wasn't tested.
+4. Failure taxonomy with examples. (M3 lists disagreements with real examples, missed includes first; the taxonomy comes in M4.)
+5. Limitations, always present: dev versus test, contamination risk, sample size, dataset shift, label quality, what wasn't tested.
 6. What left your machine.
 7. Appendix: prompt used, config, versions, reproducibility hash.
 
@@ -149,7 +156,7 @@ Single HTML file, readable by a program lead in 3 minutes:
 ## 11. Architecture
 
 - Python ≥3.11, packaged with **uv** and a committed `uv.lock`; official `anthropic` SDK.
-- Modules: `io` (load and validate), `preflight`, `runner` (batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `analysis` (taxonomy), `report` (Jinja → single HTML).
+- Modules: `items` (load and validate), `splits`, `config`, `pricing`, `screening` (prompt and answer format), `runner` (preflight, batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `assess` (the report's statistics, pure), `verdict` (operating-mode logic, pure), `report` (Jinja → single HTML), later `analysis` (taxonomy).
 - Task types are plugins (`ScreeningTask`, later `CodingTask`, `ExtractionTask`) sharing the runner and report.
 - Entry points: `fieldcheck run config.yaml`, plus a worked example notebook.
 - Tests: metrics checked against hand-computed fixtures; runner tested with a recorded or fake client, so CI makes no live calls.

@@ -8,3 +8,4 @@ model: claude-haiku-5-5
 effort: medium
 split: dev          # tune on dev; score test once, when the prompt is final
 mode: batch         # Message Batches: half price
+# recall_target: 0.95  # the report names "sole screener" only if recall's low end reaches this

@@ -11,7 +11,7 @@ fieldcheck helps a researcher or a nonprofit team answer one question: *is Claud
 
 It is an **evaluation** tool, not a screening product. It never makes decisions on live research data.
 
-> **Status: Milestone 2 of 6.** Data loading, validation, splitting, metrics and the runner (cost preflight, Message Batches, prompt caching, structured answers, resumable runs) are built and tested. The HTML report and verdict come in M3. See [the roadmap](#roadmap).
+> **Status: Milestone 3 of 6.** Data loading, validation, splitting, metrics, the runner (cost preflight, Message Batches, prompt caching, structured answers, resumable runs) and the single-file HTML report with its verdict are built and tested. Model comparison and the failure taxonomy come in M4. See [the roadmap](#roadmap).
 
 ## Why
 
@@ -47,7 +47,28 @@ Prompts are tuned on the dev split. `--split test` warns you: score test once, w
 
 Sign in once with `ant auth login` (or set `ANTHROPIC_API_KEY`).
 
-**First live run** (Filges_2018 dev split, 277 abstracts, Claude Haiku 5.5, medium effort): every record answered, **$0.02 in total**, the cached prompt read 292k tokens from cache. Recall 75% (95% CI 50–90%) on only 16 human includes, specificity 98%. All four misses were records where class size was a control variable or one predictor among many: Claude applied the criteria strictly, while the review's human screeners kept anything either of them thought might qualify. That is the kind of finding the M4 failure analysis is for, and a dev-split prompt question, not a verdict.
+Then build the report:
+
+```sh
+uv run fieldcheck report runs/<folder>       # writes runs/<folder>/report.html and prints the verdict
+```
+
+**First live run** (Filges_2018 dev split, 277 abstracts, Claude Haiku 5.5, medium effort): every record answered, **$0.02 in total**, the cached prompt read 292k tokens from cache. Recall 75% (95% CI 51–90%) on only 16 human includes, specificity 98%. All four misses were records where class size was a control variable or one predictor among many: Claude applied the criteria strictly, while the review's human screeners kept anything either of them thought might qualify. That is the kind of finding the M4 failure analysis is for, and a dev-split prompt question, not a final verdict. The report's provisional verdict: *suitable only as a first-pass filter, with a person checking every record Claude excludes*. On the same records, a person reading Claude's includes, unsures and every exclude it gave less than full confidence (40 of 277 records) would have caught all 16 includes. That setting is a lead to check on the test split, not a result.
+
+## Reading the report
+
+`report.html` is one file with no external requests. It works offline and prints cleanly. It is written for a program lead, in this order:
+
+1. **Verdict.** The most trusting way of working the evidence supports: *sole screener* (a person reads only what Claude marks unsure), *second screener* (Claude plus one person, and a record goes forward if either says include), *first-pass filter* (a person still checks every exclude), or *not suitable*. A mode is named only when the **low end** of recall's 95% confidence interval clears its bar: your recall target (95% by default; set `recall_target` in the config or `--recall-target 90%`) for sole screener, 80% for second screener (`--second-screener-recall`). A first-pass filter needs agreement clearly better than chance. The verdict is marked **provisional** on a dev split or with fewer than 30 includes, and it says how many includes it would take to show the target.
+2. **Agreement, two ways.** Every figure is shown with `unsure` sent to a person (the intended use) and with Claude alone (unsure counted as exclude). Each figure has a one-line gloss and a confidence interval. When `label_rater2` exists, the report compares Claude with your own two raters; when it doesn't, it says there is no human baseline.
+3. **How much a person reads.** A table of recall against reading load if a person also reads the excludes Claude was less sure about.
+4. **Disagreements,** missed includes first, each with the title, Claude's reasoning, the criteria it said failed, and the abstract.
+5. **Records without an answer** (refused, cut off, unreadable, errored) and any answers from a fallback model.
+6. **Cost,** in total and per 1,000 records.
+7. **Limitations,** always shown: dev versus test, sample size, possible training-data contamination, dataset shift, label quality and what wasn't tested.
+8. **What left your machine,** and an **appendix** with the exact prompt, settings, versions and hashes.
+
+The report contains record text and your labels, so share it as you would the data. Paths in it are shown relative to your home folder.
 
 ## Case study: systematic-review screening
 
@@ -70,11 +91,11 @@ uv run fieldcheck data synergy      # downloads just these five reviews (a few M
 | Flip rate across reruns | Can you rely on the same answer twice? |
 | Cost per 1,000 items | Budget reality for lean teams |
 
-Every metric is a pure function in [`metrics.py`](src/fieldcheck/metrics.py), tested against values worked out by hand.
+Every metric is a pure function in [`metrics.py`](src/fieldcheck/metrics.py), tested against values worked out by hand. The report's statistics ([`assess.py`](src/fieldcheck/assess.py)) and verdict logic ([`verdict.py`](src/fieldcheck/verdict.py)) are pure, tested functions too, kept apart from the HTML.
 
 ## Data handling
 
-Your data stays on your machine except for the API calls themselves, and those carry only the text column. Every run's `summary.json` records what was sent and where. The report (M3) will include a "what left your machine" section, plus a governance template you can hand to an ethics or IT office.
+Your data stays on your machine except for the API calls themselves, and those carry only the text column. Every run's `summary.json` records what was sent and where, and the report has a "what left your machine" section. A governance template you can hand to an ethics or IT office is planned.
 
 ## Roadmap
 
@@ -82,7 +103,7 @@ Your data stays on your machine except for the API calls themselves, and those c
 |---|---|---|
 | M1 | Data loader, validation, splits, metrics with tests, case-study data | ✅ |
 | M2 | Runner: Message Batches, prompt caching, structured output, cost preflight | ✅ |
-| M3 | Single-file HTML report with verdict | |
+| M3 | Single-file HTML report with verdict | ✅ |
 | M4 | Haiku / Sonnet / Opus comparison, failure taxonomy, stability | |
 | M5 | Post-cutoff fresh review (contamination check), dual-screened baseline | |
 | M6 | Write-up, demo video, workshop pack, one real researcher's run | |

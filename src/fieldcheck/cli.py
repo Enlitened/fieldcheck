@@ -119,6 +119,28 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fraction(value: str) -> float:
+    """Accept 0.95, 95 or 95%."""
+    x = float(value.strip().rstrip("%"))
+    return x / 100 if x > 1 else x
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    from fieldcheck import report
+
+    try:
+        path, data = report.write_report(
+            args.run_folder,
+            recall_target=args.recall_target,
+            second_screener_recall=args.second_screener_recall,
+        )
+    except (OSError, ValueError) as err:
+        print(f"error: {err}")
+        return 1
+    print(report.describe(data, path))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fieldcheck",
@@ -144,6 +166,22 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--dry-run", action="store_true", help="show the cost estimate and stop")
     r.add_argument("--yes", action="store_true", help="don't ask before sending")
     r.set_defaults(func=cmd_run)
+
+    rep = sub.add_parser("report", help="write report.html for a finished run, with a verdict")
+    rep.add_argument("run_folder", help="a run folder, e.g. runs/20261130-154938-Filges_2018-haiku-5-5-dev")
+    rep.add_argument(
+        "--recall-target",
+        type=_fraction,
+        help="recall Claude must reach to be the sole screener, e.g. 0.95 or 95%% (default: the run "
+        "config's recall_target, normally 95%%)",
+    )
+    rep.add_argument(
+        "--second-screener-recall",
+        type=_fraction,
+        help="recall Claude must reach to be a second screener (default 80%%, or the recall target "
+        "if that is lower)",
+    )
+    rep.set_defaults(func=cmd_report)
 
     data = sub.add_parser("data", help="prepare public datasets for case studies")
     data_sub = data.add_subparsers(dest="source", required=True)

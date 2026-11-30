@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fieldcheck report: {{ d.cfg.name }}</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fcfcfb; --surface: #ffffff; --surface-2: #f4f3f0;
+  --ink: #0b0b0b; --ink-2: #52514e; --muted: #6e6d68; --line: #e2e1dc;
+  --accent: #2a78d6; --accent-soft: #cde2fb; --track: #e8e7e2;
+  --critical: #b52f2f; --critical-mark: #d03b3b; --critical-bg: #fdeeee; --critical-line: #f1c3c3;
+  --good: #006300; --warn-bg: #fff7e3; --warn-line: #f3d68f;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1a1a19; --surface: #222220; --surface-2: #2a2a28;
+    --ink: #f0efec; --ink-2: #c3c2b7; --muted: #a09f97; --line: #3a3a37;
+    --accent: #3987e5; --accent-soft: #184f95; --track: #383835;
+    --critical: #f08a8a; --critical-mark: #e66767; --critical-bg: #3a2020; --critical-line: #6b3434;
+    --good: #4cc24c; --warn-bg: #352d17; --warn-line: #6b5520;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1a1a19; --surface: #222220; --surface-2: #2a2a28;
+  --ink: #f0efec; --ink-2: #c3c2b7; --muted: #a09f97; --line: #3a3a37;
+  --accent: #3987e5; --accent-soft: #184f95; --track: #383835;
+  --critical: #f08a8a; --critical-mark: #e66767; --critical-bg: #3a2020; --critical-line: #6b3434;
+  --good: #4cc24c; --warn-bg: #352d17; --warn-line: #6b5520;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 var(--sans);
+}
+main { max-width: 880px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 1.25rem; margin: 44px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+h3 { font-size: 1.05rem; margin: 26px 0 6px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+.sub { color: var(--ink-2); margin: 0; }
+.small { font-size: 0.875rem; color: var(--ink-2); }
+.muted { color: var(--muted); }
+code, pre { font-family: var(--mono); font-size: 0.85em; }
+code { background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+pre { background: var(--surface-2); padding: 12px 14px; border-radius: 8px; overflow-x: auto;
+      white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.banner { border: 1px solid var(--critical-line); background: var(--critical-bg); color: var(--ink);
+          border-radius: 10px; padding: 12px 16px; margin: 18px 0; }
+.banner strong.flag, .flag { color: var(--critical); }
+.banner.warn { border-color: var(--warn-line); background: var(--warn-bg); }
+.icon { font-weight: 700; margin-right: 4px; }
+
+.verdict { background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+           padding: 22px 22px 16px; margin: 24px 0; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.eyebrow { font-size: 0.8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2);
+           display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.badge { display: inline-block; font-size: 0.75rem; letter-spacing: .04em; padding: 2px 8px;
+         border-radius: 999px; border: 1px solid var(--critical-line); color: var(--critical);
+         background: var(--critical-bg); text-transform: uppercase; }
+.badge.mode { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+.headline { font-size: 1.2rem; line-height: 1.45; font-weight: 600; margin: 12px 0; }
+.one-line { font-size: 1.05rem; border-left: 4px solid var(--accent); padding: 4px 0 4px 12px;
+            margin: 14px 0; }
+
+.strip-wrap { overflow-x: auto; margin: 14px 0 4px; }
+.strip { width: 100%; min-width: 560px; height: auto; display: block; font-family: var(--sans); }
+.strip .grid { stroke: var(--line); stroke-width: 1; }
+.strip .axis { fill: var(--muted); font-size: 11px; }
+.strip .track { stroke: var(--track); stroke-width: 8; stroke-linecap: round; }
+.strip .ci { fill: var(--accent); opacity: .55; }
+.strip .point { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.strip .mark:hover .ci { opacity: .8; }
+.strip .row-label { fill: var(--ink); font-size: 13px; }
+.strip .value { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.strip .bar-line { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.strip .bar-label { fill: var(--ink-2); font-size: 11px; }
+
+.table-wrap { overflow-x: auto; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--ink-2); font-size: 0.82rem; }
+tr.highlight td { background: var(--surface-2); }
+td.pass { color: var(--good); font-weight: 600; white-space: nowrap; }
+td.fail { color: var(--critical); font-weight: 600; white-space: nowrap; }
+.gloss { color: var(--ink-2); font-size: 0.86rem; }
+.gloss-inline { display: none; font-weight: 400; margin-top: 4px; }
+
+.item { border: 1px solid var(--line); background: var(--surface); border-radius: 10px;
+        padding: 12px 14px; margin: 10px 0; break-inside: avoid; }
+.item .title { font-weight: 600; }
+.item .meta { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+.item blockquote { margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--line);
+                   color: var(--ink-2); }
+details summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; }
+details[open] summary { margin-bottom: 6px; }
+.abstract { font-size: 0.9rem; color: var(--ink-2); }
+.limit { border-left: 4px solid var(--line); padding: 2px 0 2px 14px; margin: 14px 0; }
+.limit.loud { border-left-color: var(--critical-mark); }
+.limit.loud h3 { color: var(--critical); }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 10px 0; }
+dl.kv dt { color: var(--ink-2); }
+dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
+
+@media (max-width: 560px) {
+  .verdict { padding: 16px 14px 10px; }
+  .headline { font-size: 1.08rem; }
+  dl.kv { grid-template-columns: 1fr; gap: 2px; }
+  .gloss-col { display: none; }
+  .gloss-inline { display: block; }
+  dl.kv dd { margin-bottom: 8px; }
+}
+@media print {
+  :root, :root[data-theme="dark"] {
+    color-scheme: light;
+    --bg: #fff; --surface: #fff; --surface-2: #f4f3f0; --ink: #000; --ink-2: #333; --muted: #555;
+    --line: #ccc; --accent: #1c5cab; --accent-soft: #e3eefc; --track: #e8e7e2;
+    --critical: #a00; --critical-mark: #c00; --critical-bg: #fff; --critical-line: #c00;
+    --good: #006300; --warn-bg: #fff; --warn-line: #b80;
+  }
+  body { font-size: 11pt; }
+  main { max-width: none; padding: 0; }
+  .verdict, .item, .banner, table, .limit { break-inside: avoid; }
+  h2 { break-after: avoid; }
+  details summary { display: none; }
+  .verdict { box-shadow: none; }
+}
+</style>
+</head>
+<body>
+<main>
+{% set v = d.verdict %}
+{% set s = d.summary %}
+<header>
+  <h1>Can we trust Claude here? {{ d.cfg.name }}</h1>
+  <p class="sub">{{ d.model_label }} ({{ d.cfg.effort }} effort) screened {{ d.preds|length }} records from the
+    <strong>{{ d.cfg.split }}</strong> split, compared with your team's own decisions.
+    Run {{ d.meta.created[:10] }}.</p>
+  <p class="small">This report contains record text and your team's labels. Share it as you would the data.</p>
+</header>
+
+{% if d.cfg.split != "test" %}
+<div class="banner" role="alert">
+  <strong class="flag"><span class="icon" aria-hidden="true">!</span>Not the final score.</strong>
+  {% if d.cfg.split == "all" %}This run mixes the <strong>dev</strong> split, which is for tuning the prompt,
+  with the test split.{% else %}This run used the <strong>{{ d.cfg.split }}</strong> split, which is for tuning
+  the prompt.{% endif %}
+  Treat every number here as a first look. The result to quote comes from the test split, run once
+  when the prompt is frozen.
+</div>
+{% endif %}
+{% for note in d.notes %}
+<div class="banner warn"><strong>Note.</strong> {{ note }}</div>
+{% endfor %}
+
+<section class="verdict" aria-labelledby="verdict-h">
+  <div class="eyebrow">
+    <span id="verdict-h">Verdict</span>
+    <span class="badge mode">{{ v.label }}</span>
+    {% if v.is_provisional %}<span class="badge">Provisional</span>{% endif %}
+  </div>
+  <p class="headline">{{ v.headline }}</p>
+  <p class="one-line"><strong>In one sentence:</strong> “{{ v.one_line }}”</p>
+
+  {% if v.checks %}
+  <div class="strip-wrap">{{ strip }}</div>
+  <p class="small">Dots are the measured recall; bars are the 95% confidence interval, the range the true
+    value probably lies in. A way of working is named only when the <em>whole</em> interval clears its
+    line, not just the dot.</p>
+  {% endif %}
+  {% for note in v.notes %}<p>{{ note }}</p>{% endfor %}
+
+  {% if v.checks %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Way of working</th><th class="gloss-col">What it means</th><th>Bar it must clear</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for c in v.checks %}
+      <tr>
+        <td><strong>{{ mode_labels[c.mode] }}</strong><div class="gloss gloss-inline">{{ mode_descriptions[c.mode] }}</div></td>
+        <td class="gloss gloss-col">{{ mode_descriptions[c.mode] }}</td>
+        <td>{{ c.bar }}<br><span class="muted small">{{ c.measured }}</span></td>
+        {% if c.passed %}<td class="pass">✓ Clears it</td>{% else %}<td class="fail">✗ Doesn't</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+
+  {% if v.provisional %}
+  <h3>Why this verdict is provisional</h3>
+  <ul>{% for p in v.provisional %}<li>{{ p }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if d.lightest and d.lightest.description != "Claude's includes and unsures" %}
+  <h3>Worth testing next</h3>
+  <p>On these records, if a person read <strong>{{ d.lightest.description|lower }}</strong>
+    ({{ d.lightest.read_count }} of {{ d.sweep[-1].read_count }}, {{ d.lightest.read_fraction|pct }}),
+    recall would have been {{ d.lightest.recall|est }}.
+    That setting was picked on the same records it is measured on, so it looks better than it will on new ones.
+    Check it on the test split before relying on it.</p>
+  {% endif %}
+</section>
+
+{% if d.small_sample %}
+<div class="banner" role="alert">
+  <strong class="flag"><span class="icon" aria-hidden="true">!</span>Small sample: only {{ d.positives }}
+    included records.</strong>
+  Recall is measured on the records your team included, and there were only {{ d.positives }} of them
+  (fieldcheck asks for at least {{ d.policy.min_positives }}). The confidence intervals below are wide
+  because of that, and they are shown as they are, not narrowed. To show {{ d.policy.recall_target|pct }}
+  recall with confidence you would need at least {{ d.needed }} includes, with none missed.
+</div>
+{% endif %}
+
+<h2>How far Claude agrees with your team</h2>
+<p>Every figure is shown two ways. <strong>Unsure sent to a person</strong> is how fieldcheck expects Claude
+  to be used: records it marks unsure{% if d.unanswered_items %}, or doesn't answer,{% endif %} go to a person,
+  who keeps them in play. <strong>Claude alone</strong> assumes nobody looks at those, so they count as excludes.
+  The ranges are 95% confidence intervals.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Measure</th><th class="gloss-col">What it means</th><th>Unsure sent to a person</th><th>Claude alone</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Recall</strong><div class="gloss gloss-inline">Of the records your team included, the share Claude kept. Missing a relevant study is the costly error.</div></td>
+      <td class="gloss gloss-col">Of the records your team included, the share Claude kept. Missing a relevant study is the costly error.</td>
+      <td class="num">{{ d.routed.recall|est }}<br><span class="muted small">{{ d.routed.recall.successes }} of {{ d.routed.recall.total }}</span></td>
+      <td class="num">{{ d.alone.recall|est }}<br><span class="muted small">{{ d.alone.recall.successes }} of {{ d.alone.recall.total }}</span></td></tr>
+    <tr><td><strong>Specificity</strong><div class="gloss gloss-inline">Of the records your team excluded, the share Claude also excluded.</div></td>
+      <td class="gloss gloss-col">Of the records your team excluded, the share Claude also excluded.</td>
+      <td class="num">{{ d.routed.specificity|est }}</td><td class="num">{{ d.alone.specificity|est }}</td></tr>
+    <tr><td><strong>Precision</strong><div class="gloss gloss-inline">Of the records Claude kept, the share your team also kept. Low precision means extra reading, not lost studies.</div></td>
+      <td class="gloss gloss-col">Of the records Claude kept, the share your team also kept. Low precision means extra reading, not lost studies.</td>
+      <td class="num">{{ d.routed.precision|est }}</td><td class="num">{{ d.alone.precision|est }}</td></tr>
+    <tr><td><strong>Workload reduction</strong><div class="gloss gloss-inline">The share of all records a person would not need to read, if Claude's excludes were trusted.</div></td>
+      <td class="gloss gloss-col">The share of all records a person would not need to read, if Claude's excludes were trusted.</td>
+      <td class="num">{{ d.routed.workload_reduction|est }}</td><td class="num">{{ d.alone.workload_reduction|est }}</td></tr>
+    <tr><td><strong>Agreement (Cohen's kappa)</strong><div class="gloss gloss-inline">Agreement after allowing for the agreement chance alone would give. 0 is chance, 1 is perfect.</div></td>
+      <td class="gloss gloss-col">Agreement after allowing for the agreement chance alone would give. 0 is chance, 1 is perfect.</td>
+      <td class="num">{{ d.routed.kappa|kappa }} ({{ d.routed.kappa_ci[0]|kappa }}–{{ d.routed.kappa_ci[1]|kappa }})<br><span class="muted small">{{ d.routed.kappa|kappa_words }}</span></td>
+      <td class="num">{{ d.alone.kappa|kappa }} ({{ d.alone.kappa_ci[0]|kappa }}–{{ d.alone.kappa_ci[1]|kappa }})<br><span class="muted small">{{ d.alone.kappa|kappa_words }}</span></td></tr>
+    <tr><td><strong>Sent to a person</strong><div class="gloss gloss-inline">Records a person reads because Claude was unsure or gave no answer.</div></td>
+      <td class="gloss gloss-col">Records a person reads because Claude was unsure or gave no answer.</td>
+      <td class="num">{{ d.routed.to_person }}</td><td class="num">0</td></tr>
+  </tbody>
+</table>
+</div>
+<p><strong>Work saved at 95% recall (WSS@95): {{ d.wss|pct }}.</strong>
+  <span class="gloss">If a person read the records in Claude's order, most likely include first, and stopped once 95%
+  of your team's includes were found, this is the share of reading saved compared with reading in random order.
+  0% would mean no better than random.</span></p>
+
+<h3>The counts behind these figures</h3>
+{% set decisions = [("include", "Include"), ("unsure", "Unsure"), ("exclude", "Exclude"), (none, "No answer")] %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Your team said</th>{% for key, name in decisions %}<th>Claude: {{ name }}</th>{% endfor %}<th>Total</th></tr></thead>
+  <tbody>
+  {% for label in ["include", "exclude"] %}
+    {% set row = d.preds|selectattr("label", "equalto", label)|list %}
+    <tr><td><strong>{{ label|capitalize }}</strong></td>
+    {% for key, name in decisions %}
+      <td class="num">{{ row|selectattr("decision", "equalto", key)|list|length }}</td>
+    {% endfor %}
+      <td class="num">{{ row|length }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h3>Compared with your own experts</h3>
+{% if d.baseline %}
+{% set b = d.baseline %}
+<p>On the {{ b.n }} scored records that also have a second person's label:</p>
+<ul>
+  <li>Your two raters agreed with kappa <strong>{{ b.kappa|kappa }}</strong> ({{ b.kappa_ci[0]|kappa }}–{{ b.kappa_ci[1]|kappa }}), {{ b.kappa|kappa_words }}.</li>
+  <li>Claude agreed with your main label with kappa <strong>{{ b.claude_kappa|kappa }}</strong> ({{ b.claude_kappa_ci[0]|kappa }}–{{ b.claude_kappa_ci[1]|kappa }}), {{ b.claude_kappa|kappa_words }}.</li>
+  <li>Your second rater kept {{ b.rater2_recall|est }} of the main label's includes, and excluded {{ b.rater2_specificity|est }} of its excludes.</li>
+</ul>
+<p class="small">If the two ranges overlap a lot, this data can't tell Claude's agreement apart from a second expert's.</p>
+{% else %}
+<p><strong>There is no human-vs-human baseline in this data.</strong> Your items file has no second person's labels,
+  so this report can't say how often two of your own experts disagree. Experts often disagree on screening,
+  and without that figure Claude's kappa of {{ d.routed.kappa|kappa }} has nothing fair to be compared with.
+  To get one, have a second person label a few hundred records and add their answers as a
+  <code>label_rater2</code> column.</p>
+{% endif %}
+
+<h2>Choosing how much a person reads</h2>
+<p>Claude rates its confidence in each answer from 1 to 5. Instead of taking its decisions as they are, you can
+  ask a person to read more of the records it excluded. Each row adds the next band of records; the
+  highlighted row is Claude's decisions with unsure sent to a person.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>A person reads…</th><th>Records read</th><th>Recall</th><th>Specificity</th></tr></thead>
+  <tbody>
+  {% for r in d.sweep %}
+    <tr{% if r.description == "Claude's includes and unsures" %} class="highlight"{% endif %}>
+      <td>{{ r.description }}</td>
+      <td class="num">{{ r.read_count }} ({{ r.read_fraction|pct }})</td>
+      <td class="num">{{ r.recall|est }}</td>
+      <td class="num">{{ r.specificity|pct }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if d.unanswered_items %}<p class="small">Records Claude didn't answer have no confidence score and are left out of this table.
+  A person would read them too.</p>{% endif %}
+
+<h2>Where Claude and your team disagree</h2>
+<p>Real examples, missed includes first. Within each group, the records Claude was most confident about come first.
+  These are listed as they are, not yet sorted into kinds of error. Every record is also in
+  <code>predictions.csv</code> in the run folder.</p>
+<ul>
+{% for g in d.groups %}<li><a href="#g-{{ g.key }}">{{ g.title }}</a>: {{ g.items|length }}</li>{% endfor %}
+</ul>
+{% for g in d.groups %}
+<h3 id="g-{{ g.key }}">{{ g.title }} ({{ g.items|length }})</h3>
+<p class="gloss">{{ g.blurb }}</p>
+{% if not g.items %}<p class="muted">None.</p>{% endif %}
+{% for p in g.items[:examples_per_group] %}
+  {% set t = d.texts.get(p.id) %}
+  <div class="item">
+    <div class="title">{{ t[0] if t and t[0] else "(no title)" }}</div>
+    <div class="meta">Record {{ p.id }} · your team: {{ p.label }} · Claude: {{ p.decision }}, confidence {{ p.confidence }} of 5</div>
+    {% if p.criteria_failed %}<p><strong>Criteria Claude said it fails:</strong> {{ p.criteria_failed|join("; ") }}</p>{% endif %}
+    <blockquote>{{ p.rationale }}</blockquote>
+    {% if t and t[1] %}<details><summary>Show the abstract</summary><p class="abstract">{{ t[1] }}</p></details>{% endif %}
+  </div>
+{% endfor %}
+{% if g.items|length > examples_per_group %}<p class="small">…and {{ g.items|length - examples_per_group }} more in <code>predictions.csv</code>.</p>{% endif %}
+{% endfor %}
+
+<h2>Records without an answer</h2>
+{% if not d.unanswered %}
+<p>Every one of the {{ d.preds|length }} records got an answer: none were refused, cut off, unreadable or lost to errors.</p>
+{% else %}
+<p>{{ d.unanswered_items|length }} of {{ d.preds|length }} records ended without an answer. They are counted as sent
+  to a person in the first view above, and as excludes in the “Claude alone” view.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Outcome</th><th>Records</th></tr></thead>
+  <tbody>{% for status, n in d.unanswered.most_common() %}<tr><td>{{ status_words.get(status, status) }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<details><summary>Show the records</summary><ul>
+{% for p in d.unanswered_items %}<li>{{ p.id }} ({{ p.label }}): {{ p.status }}{% if p.detail %}: {{ p.detail }}{% endif %}</li>{% endfor %}
+</ul></details>
+{% if d.summary.retryable %}<p class="small">Some of these failed for a temporary reason. Send them again with
+  <code>fieldcheck run --resume RUN_FOLDER</code>, then rebuild this report.</p>{% endif %}
+{% endif %}
+{% if d.fallbacks %}
+<p><strong>{{ d.fallbacks|length }} {{ "answer" if d.fallbacks|length == 1 else "answers" }} came from a different model</strong> than the {{ d.model_label }} this run asked for
+  (a fallback after a refusal). They are included in the figures above.</p>
+<ul>{% for p in d.fallbacks %}<li>{{ p.id }}: answered by {{ p.served_by }}</li>{% endfor %}</ul>
+{% else %}
+<p>Every answer came from {{ d.model_label }} (<code>{{ d.cfg.model }}</code>), the model this run asked for.</p>
+{% endif %}
+
+<h2>What it cost</h2>
+{% set u = s.usage %}
+<p><strong>{{ s.cost_usd|money }} in total</strong>, or <strong>{{ s.cost_per_1000_items_usd|money }} per 1,000 records</strong>,
+  using {{ "Message Batches (half price)" if d.cfg.mode == "batch" else "direct calls" }}.
+  {% if d.file_items and d.file_items > d.preds|length %}At that rate, screening all {{ "{:,}".format(d.file_items) }} records in this file would cost
+  about {{ (s.cost_per_1000_items_usd * d.file_items / 1000)|money }}.{% endif %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Tokens</th><th>Count</th><th>What they are</th></tr></thead>
+  <tbody>
+    <tr><td>Input</td><td class="num">{{ "{:,}".format(u.input_tokens) }}</td><td class="gloss">Each record's own text.</td></tr>
+    <tr><td>Cache reads</td><td class="num">{{ "{:,}".format(u.cache_read_input_tokens) }}</td><td class="gloss">The shared instructions and criteria, re-read cheaply from the cache.</td></tr>
+    <tr><td>Cache writes</td><td class="num">{{ "{:,}".format(u.cache_creation_input_tokens) }}</td><td class="gloss">Storing the instructions in the cache the first time.</td></tr>
+    <tr><td>Output</td><td class="num">{{ "{:,}".format(u.output_tokens) }}</td><td class="gloss">Claude's answers, including its thinking.</td></tr>
+  </tbody>
+</table></div>
+<p class="small">Prices as checked on {{ s.prices_checked }} (<a href="{{ prices_source }}">{{ prices_source }}</a>). Prices change: check them before quoting a cost.</p>
+
+<h2>Limitations</h2>
+<p>These are shown in every report, whatever the results.</p>
+{% for l in d.limitations %}
+<div class="limit{% if l.loud %} loud{% endif %}">
+  <h3>{% if l.loud %}<span class="icon" aria-hidden="true">!</span>{% endif %}{{ l.title }}</h3>
+  <p>{{ l.body }}</p>
+  {% if l.points %}<ul>{% for pt in l.points %}<li>{{ pt }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endfor %}
+
+<h2>What left your machine</h2>
+{% set w = s.what_left_this_machine %}
+<dl class="kv">
+  <dt>Sent to</dt><dd>{{ w.endpoint }}</dd>
+  <dt>Model</dt><dd>{{ w.model }}</dd>
+  <dt>Records sent</dt><dd>{{ w.records_sent }}</dd>
+  <dt>Fields sent</dt><dd>{{ w.fields_sent|join(", ") }} only, under an anonymous request number</dd>
+  <dt>Not sent</dt><dd>Record ids, your team's labels and every other column</dd>
+  <dt>Processing region</dt><dd>{{ w.inference_geo }}</dd>
+</dl>
+<p class="small">How long the API provider keeps what was sent depends on your organisation's agreement with them.
+  Check it, or ask your IT or ethics office, before sending data that isn't public.</p>
+
+<h2>Appendix: how to reproduce this run</h2>
+<dl class="kv">
+  <dt>Run folder</dt><dd><code>{{ d.run_name }}</code></dd>
+  <dt>Started</dt><dd>{{ d.meta.created }}</dd>
+  <dt>Prompt version</dt><dd>{{ d.meta.prompt_version }}</dd>
+  <dt>Prompt hash (SHA-256)</dt><dd><code>{{ d.meta.prompt_sha256 }}</code></dd>
+  <dt>Items file hash (SHA-256)</dt><dd><code>{{ d.meta.items_sha256 }}</code></dd>
+  <dt>Versions</dt><dd>{% for k, val in d.meta.versions.items() %}{{ k }} {{ val }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+  <dt>Verdict bars</dt><dd>recall target {{ d.policy.recall_target|pct }}, second screener {{ d.policy.second_screener_recall|pct }},
+    first-pass kappa above {{ "%.2f"|format(d.policy.first_pass_min_kappa) }}, small-sample warning under {{ d.policy.min_positives }} includes</dd>
+</dl>
+<details open><summary>Run settings</summary>
+<div class="table-wrap"><table><tbody>
+{% for k, val in d.config_display.items() %}<tr><td><code>{{ k }}</code></td><td>{{ val if val is not none else "not set" }}</td></tr>{% endfor %}
+</tbody></table></div>
+</details>
+<details><summary>The exact prompt Claude was given</summary>
+<pre>{{ d.prompt }}</pre>
+</details>
+
+<footer>Made by fieldcheck {{ fieldcheck_version }} on {{ d.generated }}. Rebuild with
+  <code>fieldcheck report {{ d.config_display.out_dir }}/{{ d.run_name }}</code>.</footer>
+</main>
+<script>
+// Printing: open every collapsed section first, so the paper copy is complete.
+window.addEventListener("beforeprint", function () {
+  document.querySelectorAll("details").forEach(function (el) { el.setAttribute("open", ""); });
+});
+</script>
+</body>
+</html>
