@@ -1,0 +1,10 @@
+# fieldcheck run cases/systematic-review/van_der_Valk_2021/config.yaml
+# Build the items first: uv run fieldcheck data synergy van_der_Valk_2021
+name: van_der_Valk_2021
+items: ../../../data/cases/van_der_Valk_2021/items.csv
+criteria: criteria.md
+
+model: claude-haiku-5-5
+effort: medium
+split: dev          # tune on dev; score test once, when the prompt is final
+mode: batch         # Message Batches: half price

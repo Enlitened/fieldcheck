@@ -1,0 +1,10 @@
+# fieldcheck run cases/systematic-review/Butink_2023/config.yaml
+# Build the items first: uv run fieldcheck data synergy Butink_2023
+name: Butink_2023
+items: ../../../data/cases/Butink_2023/items.csv
+criteria: criteria.md
+
+model: claude-haiku-5-5
+effort: medium
+split: dev          # tune on dev; score test once, when the prompt is final
+mode: batch         # Message Batches: half price

@@ -1,0 +1,10 @@
+# fieldcheck run cases/systematic-review/Filges_2018/config.yaml
+# Build the items first: uv run fieldcheck data synergy Filges_2018
+name: Filges_2018
+items: ../../../data/cases/Filges_2018/items.csv
+criteria: criteria.md
+
+model: claude-haiku-5-5
+effort: medium
+split: dev          # tune on dev; score test once, when the prompt is final
+mode: batch         # Message Batches: half price

@@ -17,7 +17,7 @@ Item counts are after SYNERGY+'s open-access/abstract filter. See `docs/SPEC.md`
 ```sh
 uv sync --group data
 uv run fieldcheck data synergy          # writes data/cases/<review>/items.csv
-uv run fieldcheck validate data/cases/Ward_2020/items.csv
+uv run fieldcheck validate data/cases/Filges_2018/items.csv
 ```
 
 The item files are not committed: they are rebuilt from SYNERGY+ so the records always match their published source.

@@ -70,7 +70,7 @@ Claude Haiku 5.5, Sonnet 5.5, Opus 5.5, so a partner sees the cost/quality trade
 - Criteria and instructions go in a stable, cached system prefix (prompt caching); only the item varies.
 - Message Batches for every full run.
 - `count_tokens` dry run gives the estimate before anything is billed.
-- Rough guide (estimate only, to verify in M1): 5,000 abstracts at ~1.2k input tokens and ~150 output tokens each, batched: **Haiku ≈ $0.50, Sonnet ≈ $10, Opus ≈ $20.**
+- Measured (M2, Filges_2018 dev, 277 abstracts, Haiku 5.5 at medium effort, batched): **$0.02 in total, $0.07 per 1,000 abstracts**, about 1.5k input tokens (1.07k of them cached) and ~180 output tokens per abstract. Sonnet and Opus are measured in M4; at list prices the same run would be roughly 20x and 40x Haiku's input cost.
 
 ### 6.4 Non-determinism
 Sampling parameters are no longer settable on current models, so stability is *measured*, not assumed: re-run a 10% subset k=3 times and report the flip rate.

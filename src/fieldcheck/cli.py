@@ -6,6 +6,7 @@ import argparse
 import sys
 from collections import Counter
 
+from fieldcheck.config import EFFORTS, MODES, SPLITS
 from fieldcheck.items import load_items
 from fieldcheck.metrics import POSITIVE
 from fieldcheck.splits import stratified_split
@@ -56,6 +57,68 @@ def cmd_data_synergy(args: argparse.Namespace) -> int:
     return 0
 
 
+def _confirm(prompt: str) -> bool:
+    try:
+        return input(f"{prompt} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    import anthropic
+
+    from fieldcheck import runner
+    from fieldcheck.config import load_config
+
+    if bool(args.config) == bool(args.resume):
+        print("error: give a config file, or --resume RUN_FOLDER")
+        return 2
+    sys.stdout.reconfigure(line_buffering=True)  # show batch progress as it happens, even when piped
+    client = anthropic.Anthropic(max_retries=5)
+    endpoint = str(client.base_url)
+
+    if args.resume:
+        run, prepared = runner.load_run(args.resume)
+        print(f"Resuming {run.path}")
+    else:
+        overrides = {
+            "model": args.model,
+            "effort": args.effort,
+            "split": args.split,
+            "limit": args.limit,
+            "mode": args.mode,
+        }
+        cfg = load_config(args.config, overrides)
+        prepared = runner.prepare(cfg)
+        estimate = runner.estimate_cost(client, prepared)
+        print(runner.describe_estimate(prepared, estimate, endpoint))
+        if cfg.split != "dev":
+            print(
+                f"\nwarning: this run includes the {cfg.split} split. Score the test split once, "
+                "after the prompt is final, or the test result no longer means anything."
+            )
+        if args.dry_run:
+            print("\nDry run: nothing was sent for answering, and nothing was billed.")
+            return 0
+        if not (args.yes or _confirm(f"\nSend {estimate.n_items:,} records to Claude?")):
+            print("Cancelled. Nothing was sent.")
+            return 1
+        run = runner.RunDir.create(prepared, endpoint)
+        print(f"Run folder: {run.path}")
+
+    try:
+        summary = runner.execute(client, run, prepared)
+    except KeyboardInterrupt:
+        print(
+            "\nStopped waiting. A submitted batch keeps running on Anthropic's side; "
+            f"collect it with: fieldcheck run --resume {run.path}"
+        )
+        return 130
+    print()
+    print(runner.describe_summary(run, summary))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fieldcheck",
@@ -67,6 +130,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("items", help="path to items.csv (columns: id, text, label[, label_rater2])")
     p.add_argument("--dev-fraction", type=float, default=0.3)
     p.set_defaults(func=cmd_validate)
+
+    r = sub.add_parser("run", help="run Claude on a split and save every answer (asks before spending)")
+    r.add_argument(
+        "config", nargs="?", help="run config (YAML), e.g. cases/systematic-review/Filges_2018/config.yaml"
+    )
+    r.add_argument("--resume", metavar="RUN_FOLDER", help="collect or retry an earlier run")
+    r.add_argument("--model", help="override the config's model")
+    r.add_argument("--effort", choices=EFFORTS, help="override the config's effort")
+    r.add_argument("--split", choices=SPLITS, help="dev (default), test or all")
+    r.add_argument("--limit", type=int, help="send only this many items (a trial run)")
+    r.add_argument("--mode", choices=MODES, help="batch (half price, default) or sync (direct calls)")
+    r.add_argument("--dry-run", action="store_true", help="show the cost estimate and stop")
+    r.add_argument("--yes", action="store_true", help="don't ask before sending")
+    r.set_defaults(func=cmd_run)
 
     data = sub.add_parser("data", help="prepare public datasets for case studies")
     data_sub = data.add_subparsers(dest="source", required=True)

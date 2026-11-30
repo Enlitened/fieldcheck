@@ -1,0 +1,10 @@
+# fieldcheck run cases/systematic-review/Mejean_2024/config.yaml
+# Build the items first: uv run fieldcheck data synergy Mejean_2024
+name: Mejean_2024
+items: ../../../data/cases/Mejean_2024/items.csv
+criteria: criteria.md
+
+model: claude-haiku-5-5
+effort: medium
+split: dev          # tune on dev; score test once, when the prompt is final
+mode: batch         # Message Batches: half price

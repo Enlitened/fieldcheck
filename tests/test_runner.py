@@ -1,0 +1,262 @@
+import csv
+import json
+
+import anthropic
+import httpx2
+import pytest
+from fakes import FakeClient, answer, message, record_text
+
+from fieldcheck import runner
+from fieldcheck.config import RunConfig
+
+CRITERIA = "# Small classes\n\n## Criteria given to the screener\n\n1. Is the study about class size?\n"
+ENDPOINT = "https://api.example.test"
+
+
+@pytest.fixture
+def case(tmp_path):
+    rows = ["id,text,label,secret_note"]
+    for n in range(40):
+        include = n % 4 == 0
+        topic = "class size reduction" if include else "school meals"
+        rows.append(f"W{n},Title: Study {n} on {topic},{'include' if include else 'exclude'},note{n}")
+    (tmp_path / "items.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    (tmp_path / "criteria.md").write_text(CRITERIA, encoding="utf-8")
+    return tmp_path
+
+
+def make_cfg(case, **kw):
+    kw.setdefault("split", "all")
+    return RunConfig(
+        name="t", items=case / "items.csv", criteria=case / "criteria.md", out_dir=case / "runs", **kw
+    )
+
+
+def by_topic(params):
+    """A perfect screener: include exactly the class-size records."""
+    inc = "class size" in record_text(params)
+    return {"type": "succeeded", "message": message(answer("include" if inc else "exclude", 5))}
+
+
+def start(client, cfg):
+    prepared = runner.prepare(cfg)
+    run = runner.RunDir.create(prepared, ENDPOINT)
+    return run, prepared
+
+
+def read_predictions(run):
+    with open(run.path / "predictions.csv", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def no_sleep(_):
+    pass
+
+
+class TestRequests:
+    def test_params(self, case):
+        cfg = make_cfg(case, effort="low")
+        p = runner.build_params(cfg, "SYSTEM", "Title: x")
+        assert p["system"] == [{"type": "text", "text": "SYSTEM", "cache_control": {"type": "ephemeral"}}]
+        assert p["messages"] == [{"role": "user", "content": "<record>\nTitle: x\n</record>"}]
+        assert p["thinking"] == {"type": "adaptive"}
+        assert p["output_config"]["effort"] == "low"
+        assert p["output_config"]["format"]["type"] == "json_schema"
+        assert "inference_geo" not in p and "temperature" not in p
+        assert runner.build_params(make_cfg(case, inference_geo="us"), "S", "x")["inference_geo"] == "us"
+
+    def test_only_record_text_leaves_the_machine(self, case):
+        client = FakeClient(by_topic)
+        run, prepared = start(client, make_cfg(case))
+        runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+        sent = json.dumps(client.batches_created)
+        assert "W1," not in sent and '"W1"' not in sent
+        for r in client.batches_created[0]:
+            assert set(r) == {"custom_id", "params"}
+            assert r["custom_id"].startswith("i") and "W" not in r["custom_id"]
+            assert "secret_note" not in json.dumps(r) and "note" not in record_text(r["params"])
+
+
+class TestSelection:
+    def test_limit_is_deterministic_and_keeps_file_order(self, case):
+        prepared_a = runner.prepare(make_cfg(case, limit=10))
+        prepared_b = runner.prepare(make_cfg(case, limit=10))
+        ids = [p.item_id for p in prepared_a.plan]
+        assert ids == [p.item_id for p in prepared_b.plan]
+        assert len(ids) == 10
+        assert ids == sorted(ids, key=lambda i: int(i[1:]))
+
+    def test_dev_split_only(self, case):
+        prepared = runner.prepare(make_cfg(case, split="dev"))
+        assert {p.split for p in prepared.plan} == {"dev"}
+        assert len(prepared.plan) == 12  # 30% of 40, stratified
+
+
+class TestEstimate:
+    def test_counts_a_sample_and_brackets_the_cost(self, case):
+        client = FakeClient()
+        prepared = runner.prepare(make_cfg(case))
+        est = runner.estimate_cost(client, prepared, sample_size=5)
+        assert client.count_calls == 6  # the fixed prompt plus five records
+        assert est.n_items == 40
+        assert 0 < est.estimate_usd < est.ceiling_usd
+        text = runner.describe_estimate(prepared, est, ENDPOINT)
+        assert "40 (dev 12, test 28; 10 human includes)" in text
+        assert "Item ids, human labels and other columns are not sent." in text
+
+
+class TestBatchRun:
+    def test_end_to_end(self, case):
+        client = FakeClient(by_topic, polls_before_end=2)
+        run, prepared = start(client, make_cfg(case))
+        lines = []
+        summary = runner.execute(client, run, prepared, echo=lines.append, sleep=no_sleep)
+
+        assert len(client.batches_created) == 1
+        assert summary["statuses"] == {"ok": 40}
+        assert summary["agreement"]["recall"][0] == 1.0
+        assert summary["agreement"]["specificity"][0] == 1.0
+        assert summary["usage"]["output_tokens"] == 40 * 200
+        assert summary["what_left_this_machine"]["fields_sent"] == ["text"]
+        assert summary["cost_usd"] > 0
+        rows = read_predictions(run)
+        assert [r["id"] for r in rows] == [f"W{n}" for n in range(40)]
+        assert all(r["decision"] == r["label"] for r in rows)
+        assert run.read_json("batches.json")[0]["status"] == "collected"
+        assert any("finished (ended)" in line for line in lines)
+        for name in ("config.json", "prompt.txt", "request_example.json", "plan.json", "summary.json"):
+            assert (run.path / name).exists()
+
+    def test_resume_retries_only_temporary_failures(self, case):
+        attempts = {}
+
+        def flaky(params):
+            text = record_text(params)
+            attempts[text] = attempts.get(text, 0) + 1
+            if "Study 3 " in text:
+                return {
+                    "type": "errored",
+                    "error": {"type": "error", "error": {"type": "invalid_request_error", "message": "bad"}},
+                }
+            if "Study 5 " in text and attempts[text] == 1:
+                return {"type": "errored", "error": {"type": "error", "error": {"type": "overloaded_error"}}}
+            if "Study 7 " in text and attempts[text] == 1:
+                return {"type": "expired"}
+            return by_topic(params)
+
+        client = FakeClient(flaky)
+        run, prepared = start(client, make_cfg(case))
+        # The first attempt and its one automatic retry both happen inside execute().
+        summary = runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+        assert len(client.batches_created) == 2
+        retried = sorted(record_text(r["params"]) for r in client.batches_created[1])
+        assert len(retried) == 2 and "Study 5 " in retried[0] + retried[1] and "Study 7 " in "".join(retried)
+        assert summary["statuses"] == {"ok": 39, "rejected": 1}
+        assert summary["retryable"] == 0
+
+        # Nothing left to retry: resuming sends nothing new.
+        run2, prepared2 = runner.load_run(run.path)
+        runner.execute(client, run2, prepared2, echo=no_sleep, sleep=no_sleep)
+        assert len(client.batches_created) == 2
+
+    def test_resume_collects_a_batch_still_in_flight(self, case):
+        client = FakeClient(by_topic, polls_before_end=3)
+        run, prepared = start(client, make_cfg(case))
+
+        def interrupt(_):
+            raise KeyboardInterrupt
+
+        with pytest.raises(KeyboardInterrupt):
+            runner.execute(client, run, prepared, echo=no_sleep, sleep=interrupt)
+        assert run.read_json("batches.json")[0]["status"] == "submitted"
+
+        run2, prepared2 = runner.load_run(run.path)
+        summary = runner.execute(client, run2, prepared2, echo=no_sleep, sleep=no_sleep)
+        assert len(client.batches_created) == 1  # picked up, not resubmitted
+        assert summary["statuses"] == {"ok": 40}
+
+    def test_load_run_refuses_changed_items(self, case):
+        client = FakeClient()
+        run, _ = start(client, make_cfg(case))
+        with open(case / "items.csv", "a", encoding="utf-8") as fh:
+            fh.write("W99,Title: new,exclude,x\n")
+        with pytest.raises(ValueError, match="has changed"):
+            runner.load_run(run.path)
+
+
+class TestDirectRun:
+    def test_haiku_uses_plain_messages(self, case):
+        client = FakeClient(by_topic)
+        run, prepared = start(client, make_cfg(case, mode="sync", limit=5))
+        summary = runner.execute(client, run, prepared, echo=no_sleep)
+        assert summary["statuses"] == {"ok": 5}
+        assert all("fallbacks" not in c for c in client.direct_calls)
+
+    def test_opus_and_sonnet_ask_for_server_side_fallbacks(self, case):
+        client = FakeClient(
+            lambda p: {"type": "succeeded", "message": message(answer(), model="claude-opus-5")}
+        )
+        run, prepared = start(client, make_cfg(case, mode="sync", limit=3, model="claude-opus-5-5"))
+        summary = runner.execute(client, run, prepared, echo=no_sleep)
+        assert all(
+            c["fallbacks"] == "default" and c["betas"] == [runner.FALLBACK_BETA] for c in client.direct_calls
+        )
+        assert summary["served_by_other_model"] == 3
+
+    def test_connection_errors_are_recorded_then_retried(self, case):
+        failures = {}
+
+        def respond(params):
+            # The first record fails twice: once on the first attempt, once on the
+            # automatic retry. It is left for --resume.
+            text = record_text(params)
+            failures.setdefault("text", text)
+            if text == failures["text"] and failures.get("n", 0) < 2:
+                failures["n"] = failures.get("n", 0) + 1
+                raise anthropic.APIConnectionError(request=httpx2.Request("POST", ENDPOINT))
+            return by_topic(params)
+
+        client = FakeClient(respond)
+        run, prepared = start(client, make_cfg(case, mode="sync", limit=4))
+        summary = runner.execute(client, run, prepared, echo=no_sleep)
+        assert summary["statuses"] == {"ok": 3, "errored": 1}
+        assert len(client.direct_calls) == 5  # four, plus one retry
+        summary = runner.execute(client, *runner.load_run(run.path), echo=no_sleep)
+        assert summary["statuses"] == {"ok": 4}
+
+
+class TestInterpret:
+    def ok(self, **kw):
+        return {"custom_id": "i1", "result": {"type": "succeeded", "message": message(answer(), **kw)}}
+
+    def test_ok(self):
+        o = runner.interpret(self.ok())
+        assert o.status == "ok" and o.answer.decision == "include" and o.usage.output_tokens == 200
+
+    def test_refusal_keeps_its_category(self):
+        o = runner.interpret(
+            self.ok(stop_reason="refusal", stop_details={"type": "refusal", "category": "bio"})
+        )
+        assert (o.status, o.detail, o.answer) == ("refused", "category: bio", None)
+
+    def test_truncated_and_invalid(self):
+        assert runner.interpret(self.ok(stop_reason="max_tokens")).status == "truncated"
+        bad = {"custom_id": "i1", "result": {"type": "succeeded", "message": message(text="{oops")}}
+        assert runner.interpret(bad).status == "invalid_output"
+
+    @pytest.mark.parametrize(
+        "result,status",
+        [
+            (
+                {"type": "errored", "error": {"type": "error", "error": {"type": "invalid_request_error"}}},
+                "rejected",
+            ),
+            ({"type": "errored", "error": {"type": "error", "error": {"type": "api_error"}}}, "errored"),
+            ({"type": "errored", "error": {"type": "invalid_request_error", "message": "x"}}, "rejected"),
+            ({"type": "expired"}, "expired"),
+            ({"type": "canceled"}, "canceled"),
+            ({"type": "weird"}, "errored"),
+        ],
+    )
+    def test_failures(self, result, status):
+        assert runner.interpret({"custom_id": "i1", "result": result}).status == status
