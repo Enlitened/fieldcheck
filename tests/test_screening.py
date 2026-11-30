@@ -153,3 +153,30 @@ class TestConfig:
     def test_round_trips_through_a_dict(self, tmp_path):
         cfg = RunConfig(name="x", items=tmp_path / "i.csv", criteria=tmp_path / "c.md", limit=5)
         assert RunConfig.from_dict(cfg.to_dict()) == cfg
+
+
+class TestPromptVersions:
+    def test_versions_differ_and_default_is_latest(self):
+        from fieldcheck.screening import PROMPT_VERSION, PROMPTS
+
+        assert PROMPT_VERSION == "screening-v2" and set(PROMPTS) == {"screening-v1", "screening-v2"}
+        v1, v2 = (build_system_prompt(CRITERIA, v) for v in ("screening-v1", "screening-v2"))
+        assert v1 != v2 and "keep a record when in doubt" in v2 and "in doubt" not in v1
+        assert build_system_prompt(CRITERIA) == v2
+
+    def test_unknown_version(self):
+        with pytest.raises(ValueError, match="unknown prompt version"):
+            build_system_prompt(CRITERIA, "screening-v9")
+
+    def test_config_checks_the_version(self, tmp_path):
+        with pytest.raises(ValueError, match="prompt_version"):
+            RunConfig(name="t", items=tmp_path / "i.csv", criteria=tmp_path / "c.md", prompt_version="v9")
+
+    def test_old_runs_read_as_v1(self):
+        from fieldcheck.runner import config_from_meta
+
+        meta = {
+            "prompt_version": "screening-v1",
+            "config": {"name": "t", "items": "i.csv", "criteria": "c.md"},
+        }
+        assert config_from_meta(meta).prompt_version == "screening-v1"

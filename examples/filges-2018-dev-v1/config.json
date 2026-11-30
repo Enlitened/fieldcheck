@@ -13,7 +13,8 @@
     "max_tokens": 8000,
     "inference_geo": null,
     "output_tokens_guess": 700,
-    "out_dir": "runs"
+    "out_dir": "runs",
+    "prompt_version": "screening-v1"
   },
   "prompt_version": "screening-v1",
   "prompt_sha256": "036e5b0edcc4b9a0c64334431fc12b02946359904aaed632dcd753f400fa28c1",

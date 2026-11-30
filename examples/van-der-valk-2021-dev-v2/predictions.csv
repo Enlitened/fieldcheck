@@ -1,0 +1,110 @@
+id,split,label,decision,confidence,inclusion_score,criteria_failed,rationale,status,detail,served_by,input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,custom_id
+W1007558147,dev,exclude,exclude,4,0.1,Review articles; No original hair glucocorticoid data reported,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,479,0,1040,586,i00001
+W1522515233,dev,exclude,exclude,5,0.0,Reports original hair glucocorticoid data (hair cortisol and/or cortisone) in humans; Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,701,0,1040,174,i00002
+W1745129223,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,638,0,1040,178,i00003
+W1827602738,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,498,0,1040,179,i00004
+W1920638159,dev,exclude,exclude,5,0.0,Case reports; No original hair glucocorticoid data reported,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,354,0,1040,143,i00005
+W196838413,dev,exclude,exclude,4,0.1,reports original hair glucocorticoid data (hair cortisol and/or cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,534,0,1040,437,i00006
+W1979446135,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,526,0,1040,163,i00007
+W1981798419,dev,exclude,exclude,5,0.0,Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,644,0,1040,149,i00008
+W1988095492,dev,exclude,exclude,5,0.0,Case reports; reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,726,0,1040,174,i00009
+W2014694376,dev,exclude,exclude,5,0.0,reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,942,0,1040,158,i00010
+W2015702367,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,379,0,1040,142,i00011
+W2029059844,dev,exclude,exclude,5,0.0,reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,767,0,1040,160,i00012
+W2036068734,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,747,0,1040,163,i00013
+W2044761599,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,424,0,1040,141,i00014
+W2046670140,dev,exclude,exclude,5,0.0,Animal studies; Original hair glucocorticoid data (hair cortisol/cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,677,0,1040,226,i00015
+W2070186745,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,554,0,1040,161,i00016
+W2093297062,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,541,0,1040,201,i00017
+W2099133440,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,655,0,1040,153,i00018
+W2099853297,dev,exclude,exclude,4,0.1,reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,752,0,1040,156,i00019
+W2104616693,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,739,0,1040,189,i00020
+W2123204053,dev,exclude,exclude,5,0.0,original hair glucocorticoid data in humans; case reports; animal studies,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,654,0,1040,168,i00021
+W2138506329,dev,exclude,exclude,5,0.0,Animal studies excluded; hair cortisol data must be in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,820,0,1040,221,i00022
+W2159215923,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,874,0,1040,153,i00023
+W2160139854,dev,exclude,exclude,5,0.0,Case reports; Reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,517,0,1040,184,i00024
+W2171797462,dev,exclude,exclude,5,0.0,original hair glucocorticoid data in humans (study is in pigs/animal),(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,673,0,1040,160,i00025
+W2222424806,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,417,0,1040,145,i00026
+W2279259723,dev,exclude,exclude,5,0.0,Hair glucocorticoid data must be in humans; Animal studies,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,455,0,1040,297,i00027
+W2343056346,dev,include,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,679,0,1040,511,i00028
+W2403298082,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,718,0,1040,179,i00029
+W2412476952,dev,exclude,exclude,5,0.0,Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,345,0,1040,147,i00030
+W2418295960,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,768,0,1040,151,i00031
+W2492736526,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,607,0,1040,152,i00032
+W2528308888,dev,include,exclude,5,0.0,reports original hair glucocorticoid data (hair cortisol and/or cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,520,0,1040,156,i00033
+W2554826636,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,825,0,1040,175,i00034
+W2558573495,dev,exclude,exclude,5,0.0,Reports original hair glucocorticoid data (hair cortisol and/or cortisone) in humans; Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,636,0,1040,172,i00035
+W2560249342,dev,exclude,exclude,5,0.0,Animal studies,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,670,0,1040,171,i00036
+W2583396253,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,906,0,1040,169,i00037
+W2590990277,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,559,0,1040,186,i00038
+W2591716660,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,634,0,1040,203,i00039
+W2593609608,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,991,0,1040,183,i00040
+W2596953741,dev,exclude,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,750,0,1040,207,i00041
+W2603894239,dev,exclude,exclude,5,0.0,Case reports; Original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,886,0,1040,191,i00042
+W2736896978,dev,exclude,include,3,0.8,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,821,0,1040,649,i00043
+W2739052290,dev,exclude,exclude,5,0.0,"Review articles; Animal studies (dogs, not humans)",(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,377,0,1040,148,i00044
+W2749127676,dev,exclude,exclude,5,0.0,"original hair glucocorticoid data in humans (study is in animals, eastern chipmunks)",(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,559,0,1040,148,i00045
+W2768130907,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,737,0,1040,140,i00046
+W2771802222,dev,exclude,exclude,5,0.0,Animal studies; Original hair glucocorticoid data (hair cortisol/cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,602,0,1040,216,i00047
+W2772411261,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,591,0,1040,216,i00048
+W2780430515,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,350,0,1040,128,i00049
+W2786431013,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,557,0,1040,165,i00050
+W2791994649,dev,exclude,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,678,0,1040,464,i00051
+W2794533590,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,657,0,1040,202,i00052
+W2799377683,dev,exclude,exclude,5,0.0,Review articles; Original hair glucocorticoid data (hair cortisol/cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,634,0,1040,144,i00053
+W2799583282,dev,exclude,exclude,5,0.0,Case reports; Reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,710,1040,0,179,i00054
+W2810712190,dev,exclude,include,3,0.8,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,768,0,1040,539,i00055
+W2890588969,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,904,0,1040,190,i00056
+W2891650536,dev,exclude,exclude,5,0.0,"Animal studies (study is in nutria, not humans)",(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,395,0,1040,263,i00057
+W2895791894,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,492,0,1040,147,i00058
+W2897064827,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,860,0,1040,167,i00059
+W2897638785,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,591,0,1040,149,i00060
+W2911598844,dev,include,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,456,0,1040,318,i00061
+W2911774639,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,861,0,1040,146,i00062
+W2913597045,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,288,0,1040,156,i00063
+W2913718317,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,535,0,1040,236,i00064
+W2917521713,dev,exclude,exclude,4,0.1,Reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,801,0,1040,391,i00065
+W2927378096,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,562,0,1040,184,i00066
+W2940578219,dev,exclude,exclude,5,0.0,reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,701,0,1040,152,i00067
+W2942634273,dev,exclude,exclude,5,0.0,Animal studies (not human hair glucocorticoid data),(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,565,0,1040,224,i00068
+W2945038051,dev,exclude,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,692,0,1040,166,i00069
+W2945472853,dev,exclude,exclude,5,0.0,Animal study (not human),(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,677,0,1040,246,i00070
+W2946500036,dev,exclude,exclude,5,0.0,Animal studies,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,387,0,1040,237,i00071
+W2947294700,dev,exclude,exclude,5,0.0,Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,876,0,1040,133,i00072
+W2951730419,dev,exclude,exclude,5,0.0,Reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,827,0,1040,178,i00073
+W2953357270,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,803,0,1040,157,i00074
+W2965095432,dev,exclude,exclude,5,0.0,Original hair glucocorticoid data (hair cortisol and/or cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,685,0,1040,150,i00075
+W2971129788,dev,exclude,exclude,5,0.0,Case reports; reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,637,0,1040,147,i00076
+W2980505974,dev,exclude,exclude,5,0.0,Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,850,0,1040,161,i00077
+W2982100579,dev,exclude,exclude,5,0.0,"Animal studies (hair cortisol measured in squirrels, not humans)",(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,566,0,1040,254,i00078
+W2987372793,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,779,0,1040,174,i00079
+W2994666270,dev,exclude,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,772,0,1040,613,i00080
+W2994805639,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,645,0,1040,182,i00081
+W2995226075,dev,exclude,exclude,5,0.0,Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,583,0,1040,161,i00082
+W2996152247,dev,exclude,exclude,5,0.0,Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,719,0,1040,148,i00083
+W2996233440,dev,exclude,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,967,0,1040,147,i00084
+W2997265998,dev,exclude,exclude,5,0.0,"Original hair glucocorticoid data in humans (study is in rhesus monkeys, not humans)",(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,657,0,1040,175,i00085
+W2998536686,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,741,0,1040,142,i00086
+W2999279447,dev,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,1440,0,1040,171,i00087
+W3010818675,dev,exclude,exclude,5,0.0,"Animal studies (non-human subjects; hair cortisol in moose, not humans)",(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,491,0,1040,212,i00088
+W3012281010,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,510,0,1040,177,i00089
+W3016335821,dev,exclude,exclude,5,0.0,Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,771,0,1040,184,i00090
+W3022487552,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,794,0,1040,179,i00091
+W3033099900,dev,exclude,exclude,5,0.0,Animal studies,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,509,0,1040,119,i00092
+W3040890801,dev,include,exclude,5,0.0,reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,429,0,1040,155,i00093
+W3042136338,dev,exclude,exclude,5,0.0,Reports original hair glucocorticoid data (hair cortisol and/or cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,562,0,1040,139,i00094
+W3043181918,dev,exclude,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,600,0,1040,180,i00095
+W3047526489,dev,exclude,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,923,0,1040,197,i00096
+W3082077584,dev,include,exclude,5,0.0,reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,537,0,1040,294,i00097
+W3092653768,dev,include,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,540,0,1040,522,i00098
+W3096200988,dev,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,644,0,1040,156,i00099
+W3111276963,dev,include,include,3,0.8,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,889,0,1040,481,i00100
+W4232868499,dev,exclude,exclude,5,0.0,Case reports; Original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,946,0,1040,188,i00101
+W4241567452,dev,exclude,exclude,5,0.0,Reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,739,0,1040,182,i00102
+W4245269657,dev,exclude,exclude,5,0.0,Case reports,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,907,0,1040,129,i00103
+W4245571116,dev,exclude,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,694,0,1040,189,i00104
+W4251731685,dev,exclude,exclude,5,0.0,Case reports; Original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,1142,0,1040,165,i00105
+W4293111614,dev,exclude,exclude,5,0.0,Case reports; No original hair glucocorticoid data (hair cortisol and/or hair cortisone),(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,1058,0,1040,182,i00106
+W4293299989,dev,exclude,exclude,5,0.0,reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,886,0,1040,164,i00107
+W4298799791,dev,exclude,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,706,0,1040,137,i00108
+W4391060961,dev,exclude,exclude,5,0.0,Reports original hair glucocorticoid data (hair cortisol and/or hair cortisone) in humans,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,607,0,1040,158,i00109

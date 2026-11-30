@@ -70,7 +70,7 @@ Claude Haiku 5.5, Sonnet 5.5, Opus 5.5, so a partner sees the cost/quality trade
 - Criteria and instructions go in a stable, cached system prefix (prompt caching); only the item varies.
 - Message Batches for every full run.
 - `count_tokens` dry run gives the estimate before anything is billed.
-- Measured (M2, Filges_2018 dev, 277 abstracts, Haiku 5.5 at medium effort, batched): **$0.02 in total, $0.07 per 1,000 abstracts**, about 1.5k input tokens (1.07k of them cached) and ~180 output tokens per abstract. Sonnet and Opus are measured in M4; at list prices the same run would be roughly 20x and 40x Haiku's input cost.
+- Measured (Haiku 5.5 at medium effort, batched): **$0.07–0.09 per 1,000 abstracts**; seven runs over 1,949 records cost $0.16 in total. First run (M2, Filges_2018 dev, 277 abstracts): $0.02, about 1.5k input tokens (1.07k of them cached) and ~180 output tokens per abstract. Sonnet and Opus are measured in M4; at list prices the same run would be roughly 20x and 40x Haiku's input cost.
 
 ### 6.4 Non-determinism
 Sampling parameters are no longer settable on current models, so stability is *measured*, not assumed: re-run a 10% subset k=3 times and report the flip rate.
@@ -144,6 +144,8 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
   - Appenzeller-Herzog_2019, Kapuka_2021: no reachable full text to check the criteria against.
   - Hanlon_2022, Ward_2020: only 19 and 12 includes left after the open-access filter, too few for usable recall CIs. fieldcheck's own validator flagged this.
   - Oliveira_2021, Filges_2022, van_Hoorn_2020: no usable records after filtering.
+
+  **Power:** with a 30/70 split, only Sanchez-Gomez_2024 and van_der_Valk_2021 have test splits big enough to show 95% recall (110 and 112 includes); `fieldcheck validate` reports this for any file. First held-out results (Haiku 5.5, prompt v2): both reviews support Claude as a second screener (92% recall, low end 85%), and neither supports dropping records unread. See `examples/README.md`.
 
   **Gap:** none of the five is a global-health review, so the post-cutoff fresh set (below) should be one.
 - **Contamination check:** SYNERGY and the underlying reviews are public, so the model may have seen them. Mitigation: build a small fresh set from a review published after the model's training cutoff, and report the gap between old and fresh results. This is probably the most interesting finding to write up either way.

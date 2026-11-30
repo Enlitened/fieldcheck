@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 from fieldcheck.pricing import PRICES
+from fieldcheck.screening import PROMPT_VERSION, PROMPTS
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 SPLITS = ("dev", "test", "all")
@@ -34,6 +35,7 @@ class RunConfig:
     inference_geo: str | None = None
     output_tokens_guess: int | None = None
     recall_target: float = 0.95  # the report's verdict compares recall's low end with this
+    prompt_version: str = PROMPT_VERSION
     out_dir: Path = field(default=Path("runs"))
 
     def __post_init__(self) -> None:
@@ -53,6 +55,10 @@ class RunConfig:
             problems.append("limit must be at least 1")
         if not 1024 <= self.max_tokens <= 16000:
             problems.append("max_tokens must be between 1024 and 16000")
+        if self.prompt_version not in PROMPTS:
+            problems.append(
+                f"prompt_version must be one of {', '.join(PROMPTS)}, not {self.prompt_version!r}"
+            )
         if not 0 < self.recall_target < 1:
             problems.append("recall_target must be between 0 and 1, for example 0.95")
         if self.inference_geo not in (None, "global", "us"):

@@ -142,6 +142,14 @@ class TestSampleSize:
         with pytest.raises(ValueError):
             positives_needed(0.9, misses=-1)
 
+    def test_includes_needed_at_the_observed_rate(self):
+        from fieldcheck.verdict import includes_needed
+
+        assert includes_needed(1.0, 0.95) == 73  # matches positives_needed with none missed
+        n = includes_needed(32 / 38, 0.80)  # the Filges_2018 test run as a second screener
+        assert 200 < n < 600
+        assert includes_needed(0.75, 0.80) is None
+
     def test_best_low_end(self):
         best, misses = best_low_end(38, 0.95)  # Filges_2018's test split
         assert best == pytest.approx(38 / (38 + 1.959963984540054**2)) and misses == -1
@@ -206,8 +214,9 @@ class TestDecide:
             "and would have spared a person 86% of the reading."
         )
         assert "could be as low as 81%, and you asked for 95%" in v.headline
-        # its test split can't settle it: 38 of 38 has a low end of 90.8%
-        assert "test split has only 38 includes" in v.headline and "at most 91%" in v.headline
+        # at 100% kept, 95% takes 73 includes; its test split has 38
+        assert "showing 95% would take about 73 includes" in v.headline
+        assert "test split has only 38, so this data alone is unlikely to settle it" in v.headline
         assert [c.promising for c in v.checks] == [False, True, False]
         assert not any(c.passed for c in v.checks)
         assert any("10 of 16" in n for n in v.notes)  # if nobody checks unsure
@@ -217,7 +226,7 @@ class TestDecide:
 
     def test_promising_says_when_the_test_split_could_settle_it(self):
         v = decide(evidence(**FILGES | {"test_positives": 110}))
-        assert "test split has 110 includes: enough to show 95% if Claude misses at most 1" in v.headline
+        assert "test split has 110: enough, if Claude does as well there" in v.headline
 
     def test_promising_on_the_test_split_asks_for_more_data(self):
         v = decide(evidence(**FILGES | {"split": "test"}))

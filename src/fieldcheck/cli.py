@@ -186,6 +186,34 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_table(args: argparse.Namespace) -> int:
+    from fieldcheck import report
+
+    try:
+        rows = [report.table_row(report.build(folder)) for folder in args.run_folders]
+    except (OSError, ValueError) as err:
+        print(f"error: {err}")
+        return 1
+    print(report.markdown_table(rows))
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    from fieldcheck import runner
+
+    try:
+        out = runner.export_run(args.run_folder, args.out)
+    except (OSError, ValueError) as err:
+        print(f"error: {err}")
+        return 1
+    print(
+        f"Wrote {out}: settings, prompt, plan, summary and predictions, "
+        "without Claude's reasons or the raw responses."
+    )
+    print(f"Rebuild its report with: fieldcheck report {out}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fieldcheck",
@@ -234,6 +262,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rep.add_argument("--out", help="where to write the report (default: report.html in the run folder)")
     rep.set_defaults(func=cmd_report)
+
+    tab = sub.add_parser("table", help="print a markdown table of headline results across run folders")
+    tab.add_argument("run_folders", nargs="+", help="one or more run folders")
+    tab.set_defaults(func=cmd_table)
+
+    exp = sub.add_parser("export", help="copy a run to share, without anything that quotes record text")
+    exp.add_argument("run_folder")
+    exp.add_argument("out", help="a new folder for the copy")
+    exp.set_defaults(func=cmd_export)
 
     data = sub.add_parser("data", help="prepare public datasets for case studies")
     data_sub = data.add_subparsers(dest="source", required=True)

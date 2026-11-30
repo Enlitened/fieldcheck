@@ -418,28 +418,45 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
     return Verdict(mode, headline, ONE_LINE[mode], checks, tuple(notes), tuple(provisional))
 
 
-def _settle(ev: Evidence, policy: Policy) -> str:
+def includes_needed(rate: float, bar: float, limit: int = 10_000_000) -> int | None:
+    """About how many includes it takes for the Wilson low end to reach ``bar`` if Claude
+    keeps the same share (``rate``) of them. ``None`` if the rate itself is below the bar."""
+    if rate < bar:
+        return None
+
+    def enough(n: int) -> bool:
+        return wilson_interval(math.floor(rate * n + 1e-9), n)[0] >= bar
+
+    hi = 1
+    while not enough(hi):
+        hi *= 2
+        if hi > limit:
+            return None
+    lo = hi // 2 + 1 if hi > 1 else 1
+    while lo < hi:  # the low end rises with n at a fixed rate, so a binary search finds the first n
+        mid = (lo + hi) // 2
+        lo, hi = (lo, mid) if enough(mid) else (mid + 1, hi)
+    return lo
+
+
+def _settle(ev: Evidence, policy: Policy, way: str) -> str:
     """What it would take to settle a "not yet shown" verdict, given the data available."""
-    target = policy.recall_target
-    need0, need1 = positives_needed(target), positives_needed(target, 1)
-    general = (
-        f"Showing {pct_bar(target)} takes at least {need0} includes with none missed "
-        f"({need1} if one is missed)."
-    )
+    o = ev.option(way)
+    bar = policy.bar(way)
+    need = includes_needed(o.recall.value, bar)
+    if need is None:
+        return "More records won't settle it at the rate seen here."
+    rate = pct(o.recall.value)
+    general = f"At the rate seen here ({rate}), showing {pct_bar(bar)} would take about {need:,} includes."
     if ev.split == "test" or ev.test_positives is None:
         return f"{general} This needs a larger set of labelled records."
-    tp = ev.test_positives
-    best, misses = best_low_end(tp, target)
-    if misses < 0:
+    if ev.test_positives >= need:
         return (
-            f"{general} This file's test split has only {tp} includes, so even with none missed it "
-            "could show "
-            f"at most {pct(best)}: this data alone can't settle it."
+            f"{general} This file's test split has {ev.test_positives}: enough, if Claude does as well there."
         )
-    allowed = "none" if misses == 0 else f"at most {misses}"
     return (
-        f"This file's test split has {tp} includes: enough to show {pct_bar(target)} "
-        f"if Claude misses {allowed}."
+        f"{general} This file's test split has only {ev.test_positives}, so this data alone is unlikely "
+        "to settle it."
     )
 
 
@@ -494,7 +511,8 @@ def _promising_headline(ev: Evidence, policy: Policy, way: str) -> str:
     return (
         f"Not yet shown. Closest: as {role}, Claude kept {count} includes "
         f"and {gain}. But {o.recall.total} includes are too few to be sure: the true figure could be as low "
-        f"as {low}, and {'you asked for' if way != SECOND else 'the bar is'} {bar}. {_settle(ev, policy)}"
+        f"as {low}, and {'you asked for' if way != SECOND else 'the bar is'} {bar}. "
+        f"{_settle(ev, policy, way)}"
     )
 
 

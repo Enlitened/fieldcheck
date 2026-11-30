@@ -21,6 +21,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 import platform
 import time
 from collections import Counter
@@ -45,7 +46,6 @@ from fieldcheck.metrics import (
 )
 from fieldcheck.pricing import PRICES_CHECKED, Usage, cost_usd
 from fieldcheck.screening import (
-    PROMPT_VERSION,
     ScreeningAnswer,
     build_system_prompt,
     format_record,
@@ -139,7 +139,7 @@ def prepare(cfg: RunConfig) -> Prepared:
     result = load_items(cfg.items)
     if not result.ok:
         raise ValueError(f"{cfg.items} has problems; run `fieldcheck validate` on it first")
-    system_prompt = build_system_prompt(cfg.criteria.read_text(encoding="utf-8"))
+    system_prompt = build_system_prompt(cfg.criteria.read_text(encoding="utf-8"), cfg.prompt_version)
     plan, texts = [], {}
     for n, (item, split) in enumerate(select_items(cfg, result.items), start=1):
         cid = f"i{n:05d}"
@@ -309,7 +309,7 @@ class RunDir:
             "config.json",
             {
                 "config": cfg.to_dict(),
-                "prompt_version": PROMPT_VERSION,
+                "prompt_version": cfg.prompt_version,
                 "prompt_sha256": prompt_sha256(prepared.system_prompt),
                 "items_sha256": prepared.items_sha256,
                 "endpoint": endpoint,
@@ -372,6 +372,14 @@ class RunDir:
         return {r["custom_id"]: r for r in self.all_results()}
 
 
+def config_from_meta(meta: dict) -> RunConfig:
+    """The run's settings from its config.json. Runs from before ``prompt_version`` was a
+    setting record it only at the top level."""
+    return RunConfig.from_dict(
+        {"prompt_version": meta.get("prompt_version", "screening-v1"), **meta["config"]}
+    )
+
+
 def resolve_paths(cfg: RunConfig, run_path: Path) -> RunConfig:
     """Relative ``items`` and ``criteria`` paths in a run's config.json are relative to
     the run folder, so a run folder can be shared or committed without a user's home path."""
@@ -389,7 +397,7 @@ def load_run(path: str | Path, endpoint: str | None = None) -> tuple[RunDir, Pre
     meta = run.read_json("config.json")
     if meta is None:
         raise ValueError(f"{path} is not a fieldcheck run folder (no config.json)")
-    cfg = resolve_paths(RunConfig.from_dict(meta["config"]), run.path)
+    cfg = resolve_paths(config_from_meta(meta), run.path)
     plan = [PlannedItem(**p) for p in run.read_json("plan.json")]
     if hashlib.sha256(cfg.items.read_bytes()).hexdigest() != meta["items_sha256"]:
         raise ValueError(f"{cfg.items} has changed since this run started; start a new run instead")
@@ -731,3 +739,47 @@ def describe_summary(run: RunDir, summary: dict) -> str:
             f"fieldcheck run --resume {run.path}"
         )
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- sharing a run
+
+QUOTE_REMOVED = "(left out of this copy: Claude's reasons quote the record text)"
+
+
+def export_run(src: str | Path, out: str | Path) -> Path:
+    """Copy a finished run to ``out`` without anything that quotes record text.
+
+    Keeps config.json (with item and criteria paths made relative to ``out``), the
+    prompt, the plan, the summary and predictions.csv with Claude's written reasons and
+    error details blanked. Leaves out the raw responses and the example request. The
+    copy rebuilds the same report with ``fieldcheck report``.
+    """
+    src, out = Path(src), Path(out)
+    run = RunDir(src)
+    meta = run.read_json("config.json")
+    if meta is None or not (src / "predictions.csv").exists():
+        raise ValueError(f"{src} is not a finished fieldcheck run")
+    if out.exists() and any(out.iterdir()):
+        raise ValueError(f"{out} already exists and isn't empty")
+    out.mkdir(parents=True, exist_ok=True)
+    cfg = resolve_paths(config_from_meta(meta), src)
+    meta["config"]["items"] = os.path.relpath(cfg.items, out.resolve())
+    meta["config"]["criteria"] = os.path.relpath(cfg.criteria, out.resolve())
+    meta["config"]["out_dir"] = "runs"
+    meta["config"]["prompt_version"] = cfg.prompt_version
+    copy = RunDir(out)
+    copy.write_json("config.json", meta)
+    copy.write_json("summary.json", run.read_json("summary.json"))
+    copy.write_json("plan.json", run.read_json("plan.json"))
+    (out / "prompt.txt").write_text((src / "prompt.txt").read_text(encoding="utf-8"), encoding="utf-8")
+    with open(src / "predictions.csv", newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    for row in rows:
+        if row.get("rationale"):
+            row["rationale"] = QUOTE_REMOVED
+        row["detail"] = ""
+    with open(out / "predictions.csv", "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=PREDICTION_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    return out

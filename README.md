@@ -13,20 +13,35 @@ It is an **evaluation** tool, not a screening product. It never makes decisions 
 
 **How much data you need.** Recall (the share of relevant records Claude keeps) is measured on the records your team *included*, so what matters is how many includes you have, not how many records. To show 95% recall with confidence, fieldcheck needs at least **73 includes in the test split with none missed** (110 if one is missed). With fewer, it still shows you where and how Claude fails, but it will not clear Claude for use. `fieldcheck validate` tells you up front what your test split could show.
 
-> **Status: Milestone 3 of 6.** Data loading, validation, splitting, metrics, the runner (cost preflight, Message Batches, prompt caching, structured answers, resumable runs) and the single-file HTML report with its verdict are built and tested. Model comparison and the failure taxonomy come in M4. See [the roadmap](#roadmap).
+> **Status: Milestone 3 of 6.** Data loading, validation, splitting, metrics, the runner (cost preflight, Message Batches, prompt caching, structured answers, resumable runs) and the single-file HTML report with its verdict are built and tested, and the first held-out results are in ([below](#results-so-far)). Model comparison and the failure taxonomy come in M4. See [the roadmap](#roadmap).
 
-![The verdict card from the first real run: "not yet shown". As a cautious filter Claude kept all 16 of the team's includes and would have spared 86% of the reading, but 16 includes are too few to show 95% recall.](docs/verdict.png)
+![The verdict card for the van_der_Valk_2021 test split: suitable as a second screener. Claude kept 103 of 112 of the team's includes (92%; 95% CI 85–96%), clearing the 80% second-screener bar but not the 95% needed to drop records unread.](docs/verdict.png)
 
 ## Try it without an API key
 
-The first real run is committed in [`examples/filges-2018-haiku-dev/`](examples/filges-2018-haiku-dev/) (without the parts that quote publishers' abstracts). Rebuild its report:
+Every real run so far is committed in [`examples/`](examples/), without the parts that quote publishers' abstracts. Rebuild any of the reports:
 
 ```sh
 uv sync
-uv run fieldcheck report examples/filges-2018-haiku-dev --out report.html
+uv run fieldcheck report examples/van-der-valk-2021-test-v2 --out report.html
 ```
 
-Then open `report.html`. A redacted copy is also at [`docs/example-report.html`](docs/example-report.html).
+Then open `report.html`. A redacted copy of that report is at [`docs/example-report.html`](docs/example-report.html).
+
+## Results so far
+
+Claude Haiku 5.5, prompt tuned on dev splits and then frozen, each test split scored once ([details and all runs](examples/README.md)):
+
+| Review (test split) | Includes | Claude kept on its own | Verdict |
+|---|---|---|---|
+| Sanchez-Gomez_2024 (disability, narrative skills) | 110 | 101 (92%; low end 85%) | Suitable as a second screener |
+| van_der_Valk_2021 (life sciences, hair cortisol) | 112 | 103 (92%; low end 85%) | Suitable as a second screener |
+| Filges_2018 (education, class size) | 38 | 32 (84%; low end 70%) | Not yet shown: too few includes |
+
+- **Not for dropping records unread.** No way of working showed 95% recall on any review.
+- **It kept what mattered most.** With unsure records checked by a person, it kept all 38 records that reached the final reviews of the first two, and 14 of 15 in Filges_2018.
+- **Its confidence doesn't transfer.** A "drop only certain excludes" rule that looked safe on the first dev run missed 7 of 122 confident excludes on van_der_Valk_2021's test split. Some of those may be label questions.
+- **Seven runs, $0.16 in total.**
 
 ## Why
 
@@ -58,7 +73,7 @@ Before anything is billed, `run` asks to send the prompt and a sample of 20 reco
 - records refusals, truncated answers and malformed output as their own outcomes instead of hiding them, and sends temporary failures (server errors, expired requests) once more.
 - writes everything to `runs/<timestamp>-…/`: config with versions and hashes, the exact prompt, raw responses, `predictions.csv` and `summary.json`. If you stop waiting, `fieldcheck run --resume runs/<folder>` picks the batch up again.
 
-Prompts are tuned on the dev split. `--split test` warns you: score test once, when the prompt is final. It also checks earlier runs of the same review, and warns (and the report says so) if any test record was already used in a dev run, which happens when the items file changes between runs.
+The prompt is versioned: `prompt_version` in the config picks it (default `screening-v2`), and earlier versions stay in the code so old runs can be reproduced exactly. Prompts are tuned on the dev split. `--split test` warns you: score test once, when the prompt is final. It also checks earlier runs of the same review, and warns (and the report says so) if any test record was already used in a dev run, which happens when the items file changes between runs.
 
 Sign in once with `ant auth login` (or set `ANTHROPIC_API_KEY`).
 
@@ -68,13 +83,12 @@ Then build the report:
 uv run fieldcheck report runs/<folder>       # writes runs/<folder>/report.html and prints the verdict
 ```
 
-**First live run** (Filges_2018 dev split, 277 abstracts, Claude Haiku 5.5, medium effort): every record answered, **$0.02 in total**, the cached prompt read 292k tokens from cache. With its 4 unsure records sent to a person, Claude kept 12 of the 16 human includes (75%, 95% CI 51–90%); specificity 98%.
+**How the first run shaped the prompt.** The first run (Filges_2018 dev, prompt v1) kept 12 of 16 includes with unsure records checked, at 98% specificity, for $0.02.
 
 - **The four misses:** three were studies where class size was one factor among several (a control variable, or one predictor in a regression). The fourth was a mixed-methods class-size study that Claude excluded on study design.
-- **Claude's wording and its confidence disagreed:** two of the misses were excludes Claude rated only 3 of 5 for confidence while calling the criterion "clearly not met". The criteria say to include when the abstract leaves a question uncertain, so the prompt should make Claude act on its own doubt. That is a prompt problem to work on in the dev split.
-- **Confidence carries signal:** every miss had confidence below 5. Dropping only the excludes Claude was fully confident about (237 of 277 records) would have kept all 16 includes and spared 86% of the reading.
-- **Not proven:** 16 includes are too few to show 95% recall (the low end is 81%), so the report's provisional verdict is *not yet shown*. That cautious rule was also written into the verdict after seeing this run, so this run is not independent evidence for it.
-- **This review can't settle it:** Filges_2018's test split has 38 includes, so even a perfect test run could show at most 91%. Of the five case-study reviews, only Sanchez-Gomez_2024 and van_der_Valk_2021 have test splits big enough to show 95% (110 and 112 includes, allowing one miss). M4 runs those.
+- **Claude's wording and its confidence disagreed:** two of the misses were excludes Claude rated only 3 of 5 for confidence while calling the criterion "clearly not met", although the criteria say to include when in doubt.
+- **Prompt v2** tells Claude to exclude only when the failure is plain from the text, and to answer unsure instead of making a low-confidence exclude. On the same dev split it kept 14 of 16, with the same specificity. It was then frozen for the test splits above.
+- **Filges_2018 can't settle 95%:** its test split has 38 includes, so even a perfect run could show at most 91%. That's why the two larger reviews were scored too.
 
 ## Reading the report
 
@@ -94,7 +108,7 @@ uv run fieldcheck report runs/<folder>       # writes runs/<folder>/report.html 
 7. **Limitations,** always shown: dev versus test, sample size, possible training-data contamination, dataset shift, a person's check counted as perfect, label quality and what wasn't tested.
 8. **What left your machine,** and an **appendix** with the exact prompt, settings, versions and hashes.
 
-The report contains record text and your labels, so share it as you would the data. `fieldcheck report --redact --out FILE` writes a copy without abstracts or Claude's written reasons (which quote them). Paths in it are shown relative to your home folder. [`docs/example-report.html`](docs/example-report.html) is the Filges_2018 dev run, redacted; download it and open it in a browser.
+The report contains record text and your labels, so share it as you would the data. `fieldcheck report --redact --out FILE` writes a copy without abstracts or Claude's written reasons (which quote them). Paths in it are shown relative to your home folder. [`docs/example-report.html`](docs/example-report.html) is the van_der_Valk_2021 test run, redacted; download it and open it in a browser. `fieldcheck export RUN OUT` writes a shareable copy of a whole run folder (as in [`examples/`](examples/)), and `fieldcheck table RUN...` prints a results table across runs.
 
 ## Case study: systematic-review screening
 
@@ -147,4 +161,4 @@ The tests never call the API: the runner is tested with a fake client, and the r
 
 ## Licence
 
-Code: MIT. Case-study labels: SYNERGY+ (CC0); the records' titles and abstracts belong to their publishers and are not in this repo (`fieldcheck data synergy` downloads them), apart from the titles of the 12 example records in `docs/example-report.html`. The `criteria.md` files quote openly licensed papers verbatim, and those quotes keep each paper's own licence (CC BY, or CC BY-NC for Butink_2023), cited at the top of each file.
+Code: MIT. Case-study labels: SYNERGY+ (CC0); the records' titles and abstracts belong to their publishers and are not in this repo (`fieldcheck data synergy` downloads them), apart from the titles of the example records in `docs/example-report.html`. The `criteria.md` files quote openly licensed papers verbatim, and those quotes keep each paper's own licence (CC BY, or CC BY-NC for Butink_2023), cited at the top of each file.

@@ -1,0 +1,48 @@
+{
+  "items": 115,
+  "statuses": {
+    "ok": 115
+  },
+  "retryable": 0,
+  "served_by_other_model": 0,
+  "usage": {
+    "input_tokens": 56178,
+    "cache_creation_input_tokens": 991,
+    "cache_read_input_tokens": 112974,
+    "output_tokens": 25382
+  },
+  "cost_usd": 0.0098,
+  "cost_per_1000_items_usd": 0.0851,
+  "prices_checked": "2026-11-30",
+  "agreement": {
+    "answered": 115,
+    "unsure": 14,
+    "confusion": {
+      "tp": 43,
+      "fp": 13,
+      "tn": 55,
+      "fn": 4
+    },
+    "recall": [
+      0.9149,
+      0.8007,
+      0.9664
+    ],
+    "specificity": [
+      0.8088,
+      0.6999,
+      0.8847
+    ],
+    "note": "unsure counted as include; 95% Wilson intervals"
+  },
+  "what_left_this_machine": {
+    "endpoint": "https://api.anthropic.com",
+    "model": "claude-haiku-5-5",
+    "records_sent": 115,
+    "records_sent_for_token_counting": 20,
+    "fields_sent": [
+      "text"
+    ],
+    "inference_geo": "not set (the API's default for your workspace)"
+  }
+}

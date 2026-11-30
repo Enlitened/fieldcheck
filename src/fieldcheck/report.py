@@ -50,7 +50,7 @@ from fieldcheck.config import RunConfig
 from fieldcheck.items import load_items, normalise_label
 from fieldcheck.metrics import POSITIVE, Estimate
 from fieldcheck.pricing import PRICES_SOURCE
-from fieldcheck.runner import resolve_paths
+from fieldcheck.runner import config_from_meta, resolve_paths
 from fieldcheck.splits import stratified_split
 from fieldcheck.verdict import (
     CAUTIOUS,
@@ -261,7 +261,7 @@ def limitations(
 def recall_strip_svg(rows: list[tuple[str, Estimate]], policy: Policy) -> Markup:
     """A small chart: each recall estimate as a point with its 95% interval, on a 0–100%
     scale, against the recall target and the second-screener bar."""
-    width, left, right = 720, 175, 620
+    width, left, right = 720, 175, 610
     top, row_h = 48, 38
     height = top + row_h * len(rows) + 22
 
@@ -319,13 +319,9 @@ def recall_strip_svg(rows: list[tuple[str, Estimate]], policy: Policy) -> Markup
             'height="8" rx="4"/>'
             f'<circle class="point" cx="{x(e.value):.1f}" cy="{cy:.1f}" r="6"/></g>'
         )
-        value_x = lo - 6
-        anchor = "end"
-        if value_x < left + 60:
-            value_x, anchor = hi + 6, "start"
+        # Values sit in their own column right of the scale, so they never cross a bar line.
         out.append(
-            f'<text class="value" x="{value_x:.1f}" y="{cy + 4:.1f}" text-anchor="{anchor}">'
-            f"{pct(e.value)}</text>"
+            f'<text class="value" x="{width - 8}" y="{cy + 4:.1f}" text-anchor="end">{pct(e.value)}</text>'
         )
     out.append("</svg>")
     return Markup("".join(out))
@@ -361,7 +357,7 @@ def build(
         )
     meta = json.loads(files["config.json"].read_text(encoding="utf-8"))
     summary = json.loads(files["summary.json"].read_text(encoding="utf-8"))
-    cfg = resolve_paths(RunConfig.from_dict(meta["config"]), run_path)
+    cfg = resolve_paths(config_from_meta(meta), run_path)
     target = cfg.recall_target if recall_target is None else recall_target
     if second_screener_recall is None:
         second_screener_recall = min(Policy.second_screener_recall, target)
@@ -531,4 +527,50 @@ def describe(data: ReportData, path: Path) -> str:
     lines += [f"  {n}" for n in v.notes]
     lines += [f"warning: {p}" for p in v.provisional]
     lines.append(f"Report: {path}")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- results across runs
+
+TABLE_COLUMNS = (
+    "Review",
+    "Split",
+    "Model",
+    "Prompt",
+    "Records",
+    "Includes",
+    "Sole screener kept",
+    "Cautious filter kept",
+    "Cautious filter rules out",
+    "Verdict",
+    "Cost",
+)
+
+
+def _kept(e: Estimate) -> str:
+    return f"{e.successes}/{e.total} ({pct(e.value)}; low end {pct(e.low)})"
+
+
+def table_row(data: ReportData) -> dict[str, str]:
+    """One run's headline results, for a table across runs."""
+    sole, cautious = data.evidence.option(SOLE), data.evidence.option(CAUTIOUS)
+    return {
+        "Review": data.cfg.name,
+        "Split": data.cfg.split,
+        "Model": data.model_label,
+        "Prompt": data.meta.get("prompt_version", ""),
+        "Records": f"{len(data.preds):,}",
+        "Includes": str(data.positives),
+        "Sole screener kept": _kept(sole.recall),
+        "Cautious filter kept": _kept(cautious.recall),
+        "Cautious filter rules out": f"{pct(cautious.saving)} of records",
+        "Verdict": data.verdict.label + (" (provisional)" if data.verdict.is_provisional else ""),
+        "Cost": _money(data.summary.get("cost_usd", math.nan)),
+    }
+
+
+def markdown_table(rows: list[dict[str, str]]) -> str:
+    lines = ["| " + " | ".join(TABLE_COLUMNS) + " |", "|" + "---|" * len(TABLE_COLUMNS)]
+    for row in rows:
+        lines.append("| " + " | ".join(row[c] for c in TABLE_COLUMNS) + " |")
     return "\n".join(lines)

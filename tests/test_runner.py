@@ -358,3 +358,26 @@ def test_dev_overlap_finds_test_records_used_in_an_earlier_dev_run(case):
     moved = runner.dev_overlap(runner.prepare(make_cfg(case, split="test")))
     dev_ids = {p["item_id"] for p in dev_run.read_json("plan.json")}
     assert moved and moved <= dev_ids
+
+
+def test_export_drops_quoted_text_and_rebuilds(case, tmp_path):
+    from fieldcheck import report
+
+    client = FakeClient(by_topic)
+    run, prepared = start(client, make_cfg(case))
+    runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+    out = runner.export_run(run.path, tmp_path / "shared" / "run")
+    assert sorted(p.name for p in out.iterdir()) == [
+        "config.json",
+        "plan.json",
+        "predictions.csv",
+        "prompt.txt",
+        "summary.json",
+    ]
+    meta = json.loads((out / "config.json").read_text())
+    assert not meta["config"]["items"].startswith("/")
+    assert "Because." not in (out / "predictions.csv").read_text()
+    original, copy = report.build(run.path), report.build(out)
+    assert copy.verdict == original.verdict and copy.texts  # same verdict; items found via the relative path
+    with pytest.raises(ValueError, match="isn't empty"):
+        runner.export_run(run.path, out)

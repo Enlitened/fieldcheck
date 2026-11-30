@@ -1,13 +1,37 @@
-"""The committed example run rebuilds offline, with or without the downloaded records."""
+"""The committed example runs rebuild offline, with or without the downloaded records."""
 
 import json
 import shutil
 from pathlib import Path
 
-from fieldcheck import report
-from fieldcheck.verdict import CAUTIOUS, NOT_YET
+import pytest
 
-EXAMPLE = Path(__file__).parent.parent / "examples" / "filges-2018-haiku-dev"
+from fieldcheck import report
+from fieldcheck.verdict import CAUTIOUS, NOT_YET, SECOND
+
+EXAMPLES = Path(__file__).parent.parent / "examples"
+EXAMPLE = EXAMPLES / "filges-2018-dev-v1"
+
+# The verdict each committed real run gets. If a code change moves one, the published
+# results have changed: update the README's results section along with this table.
+EXPECTED = {
+    "filges-2018-dev-v1": NOT_YET,
+    "filges-2018-dev-v2": NOT_YET,
+    "filges-2018-test-v2": NOT_YET,
+    "sanchez-gomez-2024-dev-v2": SECOND,
+    "sanchez-gomez-2024-test-v2": SECOND,
+    "van-der-valk-2021-dev-v2": SECOND,
+    "van-der-valk-2021-test-v2": SECOND,
+}
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_published_verdicts(name):
+    assert report.build(EXAMPLES / name).verdict.mode == EXPECTED[name]
+
+
+def test_every_example_is_listed():
+    assert {p.name for p in EXAMPLES.iterdir() if p.is_dir()} == set(EXPECTED)
 
 
 def test_example_run_rebuilds(tmp_path):
@@ -29,3 +53,13 @@ def test_example_run_without_the_records(tmp_path):
     _, data = report.write_report(copy, out=tmp_path / "report.html")
     assert data.verdict.mode == NOT_YET
     assert any("wasn't found" in n for n in data.notes)
+
+
+def test_results_table(capsys):
+    from fieldcheck import cli
+
+    assert cli.main(["table", str(EXAMPLE)]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("| Review | Split | Model | Prompt |")
+    assert out[2].startswith("| Filges_2018 | dev | Claude Haiku 5.5 | screening-v1 | 277 | 16 | 12/16 (75%")
+    assert "| Not yet shown (provisional) | $0.02 |" in out[2]
