@@ -10,6 +10,10 @@ def write(tmp_path, content):
 
 
 class TestLoadItems:
+    def test_header_only_file_is_an_error(self, tmp_path):
+        result = load_items(write(tmp_path, "id,text,label\n"))
+        assert not result.ok and "no items" in result.errors[0]
+
     def test_accepts_label_aliases_and_keeps_metadata(self, tmp_path):
         p = write(tmp_path, "id,text,label,label_rater2,year\na,t1,Include,yes,2020\nb,t2,0,,2021\n")
         r = load_items(p, min_positives=1)

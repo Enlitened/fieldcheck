@@ -31,10 +31,12 @@ from fieldcheck.metrics import (
     proportion,
     recall,
     specificity,
-    threshold_sweep,
     workload_reduction,
     wss_at_recall,
 )
+from fieldcheck.verdict import CAUTIOUS, SECOND, SOLE, Evidence, Option
+
+CAUTIOUS_CONFIDENCE = 5  # the cautious filter drops only excludes at this confidence or above
 
 BOOTSTRAP_ITERATIONS = 2000
 
@@ -129,13 +131,81 @@ def score_scenario(
     )
 
 
+def options(
+    preds: Sequence[Prediction], cautious_confidence: int = CAUTIOUS_CONFIDENCE
+) -> tuple[Option, ...]:
+    """The three ways of working the verdict weighs, measured on these predictions."""
+    n = len(preds)
+    positives = [p for p in preds if p.label == POSITIVE]
+    negatives = [p for p in preds if p.label != POSITIVE]
+
+    def dropped_all(p: Prediction) -> bool:  # sole and second screener: every exclude is ruled out
+        return p.decision == NEGATIVE
+
+    def dropped_confident(p: Prediction) -> bool:  # cautious filter
+        return p.decision == NEGATIVE and (p.confidence or 0) >= cautious_confidence
+
+    def measure(way: str, dropped) -> Option:
+        return Option(
+            way,
+            recall=proportion(sum(1 for p in positives if not dropped(p)), len(positives)),
+            ruled_out=sum(1 for p in preds if dropped(p)),
+            total=n,
+            negatives_ruled_out=sum(1 for p in negatives if dropped(p)),
+            negatives=len(negatives),
+            to_person=sum(1 for p in preds if p.decision in (None, UNSURE)) if way == SOLE else 0,
+        )
+
+    return (measure(SOLE, dropped_all), measure(CAUTIOUS, dropped_confident), measure(SECOND, dropped_all))
+
+
+def evidence(
+    preds: Sequence[Prediction], split: str, test_positives: int | None = None, limited: bool = False
+) -> Evidence:
+    truth = [p.label for p in preds]
+    alone = confusion(truth, [to_binary(p, route_to_human=False) for p in preds])
+    return Evidence(
+        options=options(preds),
+        recall_alone=recall(alone),
+        unanswered=sum(1 for p in preds if not p.answered),
+        unanswered_positives=sum(1 for p in preds if not p.answered and p.label == POSITIVE),
+        total=len(preds),
+        split=split,
+        test_positives=test_positives,
+        limited=limited,
+    )
+
+
+def _reading_score(p: Prediction) -> float:
+    """Claude's inclusion score; a record it didn't answer is always read, so it ranks first."""
+    return math.inf if p.score is None else p.score
+
+
 def wss95(preds: Sequence[Prediction]) -> float:
-    """Work saved over sampling at 95% recall, reading answered records in Claude's order."""
-    answered = [p for p in preds if p.score is not None]
-    return wss_at_recall([p.label for p in answered], [p.score for p in answered], target=0.95)
+    """Work saved over sampling at 95% recall, reading records in Claude's order.
+
+    Records Claude didn't answer rank first: a person has to read them anyway.
+    """
+    return wss_at_recall([p.label for p in preds], [_reading_score(p) for p in preds], target=0.95)
 
 
-# ---------------------------------------------------------------- threshold sweep
+def best_wss95(preds: Sequence[Prediction]) -> float:
+    """The highest WSS@95 any ordering could reach on these records: every include read first.
+
+    Roughly 0.95 × (1 − inclusion rate), so it is far below 95% when includes are common.
+    """
+    labels = [p.label for p in preds]
+    return wss_at_recall(labels, [1.0 if t == POSITIVE else 0.0 for t in labels], target=0.95)
+
+
+# ---------------------------------------------------------------- how much a person reads
+
+# Fixed cut points on the inclusion score: keep everything scoring at least this.
+# 0.5 keeps includes and unsures (the sole screener); 0.1 also keeps excludes at
+# confidence 4 or less (the cautious filter); 0.0 keeps everything.
+CUTPOINTS = (0.5, 0.4, 0.3, 0.2, 0.1, 0.0)
+SOLE_CUT = 0.5
+CAUTIOUS_CUT = round(0.5 - (CAUTIOUS_CONFIDENCE - 1) / 10, 1)
 
 
 @dataclass(frozen=True)
@@ -143,65 +213,89 @@ class ThresholdRow:
     threshold: float
     description: str
     recall: Estimate
-    specificity: float
-    read_count: int
-    read_fraction: float
+    specificity: Estimate
+    kept: int
+    kept_fraction: float
+    marks: str = ""  # "sole screener" / "cautious filter" when the row is that way of working
 
 
 def describe_threshold(t: float) -> str:
-    """What "a person reads everything scoring at least t" means, in Claude's own terms.
-
-    The score combines decision and confidence (see ``ScreeningAnswer.inclusion_score``):
-    includes score above 0.5, unsure exactly 0.5, excludes below.
-    """
-    steps = round(abs(t - 0.5) * 10)
-    if t > 0.5:
-        return "Claude's includes" if steps <= 1 else f"Claude's includes at confidence {steps} or more"
-    if t == 0.5 or steps == 0:
+    """Which records are kept at a cut point, in Claude's own terms."""
+    steps = round((0.5 - t) * 10)
+    if steps <= 0:
         return "Claude's includes and unsures"
     if steps >= 5:
-        return "Every answered record"
+        return "Every record"
     return f"Includes and unsures, plus excludes at confidence {steps} or less"
 
 
 def threshold_rows(preds: Sequence[Prediction]) -> list[ThresholdRow]:
-    """Recall and reading load if a person reads every record scoring at least each threshold.
+    """Recall and the number of records kept in play at each fixed cut point.
 
-    Highest threshold (least reading) first. Unanswered records have no score and are
-    left out; in real use a person would read them as well.
+    "Kept" means not ruled out: read by a person or sent on to full text. Records
+    Claude didn't answer are kept in every row.
     """
-    answered = [p for p in preds if p.score is not None]
-    if not answered:
+    if not preds:
         return []
-    truth = [p.label for p in answered]
-    positives = sum(t == POSITIVE for t in truth)
+    truth = [p.label for p in preds]
     rows = []
-    for point in threshold_sweep(truth, [p.score for p in answered]):
-        found = 0 if math.isnan(point.recall) else round(point.recall * positives)
-        read = round(point.screened_fraction * len(answered))
+    for t in CUTPOINTS:
+        kept = [POSITIVE if _reading_score(p) >= t - 1e-9 else NEGATIVE for p in preds]
+        c = confusion(truth, kept)
+        n_kept = kept.count(POSITIVE)
+        marks = {SOLE_CUT: "sole screener", CAUTIOUS_CUT: "cautious filter"}.get(t, "")
         rows.append(
             ThresholdRow(
-                threshold=point.threshold,
-                description=describe_threshold(point.threshold),
-                recall=proportion(found, positives),
-                specificity=point.specificity,
-                read_count=read,
-                read_fraction=point.screened_fraction,
+                t, describe_threshold(t), recall(c), specificity(c), n_kept, n_kept / len(preds), marks
             )
         )
     return rows
 
 
-def lightest_threshold(rows: Sequence[ThresholdRow], target: float) -> ThresholdRow | None:
-    """The row with the least reading whose observed recall reaches ``target``.
+@dataclass(frozen=True)
+class ConfidenceRow:
+    confidence: int
+    excludes: int
+    missed: int  # of those excludes, how many your team included
+    miss_rate: Estimate
 
-    ``None`` if only reading everything gets there. This is a point estimate chosen on
-    the data it is measured on, so it is a suggestion to test, never a verdict.
+
+def exclude_calibration(preds: Sequence[Prediction]) -> list[ConfidenceRow]:
+    """For Claude's excludes at each confidence level, how often your team had included the record.
+
+    Shows whether Claude's confidence means anything on this data, which the cautious
+    filter relies on.
     """
-    for row in rows:  # least reading first
-        if row.recall.total and row.recall.value >= target:
-            return None if row.read_fraction >= 1 else row
-    return None
+    rows = []
+    for level in (5, 4, 3, 2, 1):
+        group = [p for p in preds if p.decision == NEGATIVE and p.confidence == level]
+        missed = sum(1 for p in group if p.label == POSITIVE)
+        rows.append(ConfidenceRow(level, len(group), missed, proportion(missed, len(group))))
+    return rows
+
+
+@dataclass(frozen=True)
+class FinalIncludes:
+    total: int
+    kept_sole: int
+    kept_cautious: int
+    kept_alone: int
+
+
+def final_includes(preds: Sequence[Prediction], final: Mapping[str, str | None]) -> FinalIncludes | None:
+    """How many of the records that made it into the final review (after full-text
+    screening) Claude kept. ``final`` maps item id to its full-text label. ``None``
+    when no scored record has one."""
+    finals = [p for p in preds if final.get(p.id) == POSITIVE]
+    if not finals:
+        return None
+    sole, cautious, _ = options(finals)
+    return FinalIncludes(
+        total=len(finals),
+        kept_sole=sole.recall.successes,
+        kept_cautious=cautious.recall.successes,
+        kept_alone=sum(1 for p in finals if p.decision == POSITIVE),
+    )
 
 
 # ---------------------------------------------------------------- human baseline
@@ -216,6 +310,7 @@ class HumanBaseline:
     rater2_specificity: Estimate
     claude_kappa: float  # Claude (unsure sent to a person) vs the main label, on the same items
     claude_kappa_ci: tuple[float, float]
+    union_recall: Estimate  # main-label includes kept by the second rater OR Claude: a second screener
 
 
 def human_baseline(
@@ -233,6 +328,7 @@ def human_baseline(
     second = [rater2[p.id] for p in both]
     claude = [to_binary(p, route_to_human=True) for p in both]
     c = confusion(truth, second)
+    either = [POSITIVE if POSITIVE in (h, m) else NEGATIVE for h, m in zip(second, claude, strict=True)]
     return HumanBaseline(
         n=len(both),
         kappa=cohen_kappa(truth, second),
@@ -241,6 +337,7 @@ def human_baseline(
         rater2_specificity=specificity(c),
         claude_kappa=cohen_kappa(truth, claude),
         claude_kappa_ci=bootstrap_interval(cohen_kappa, truth, claude, iterations=iterations, seed=seed),
+        union_recall=recall(confusion(truth, either)),
     )
 
 

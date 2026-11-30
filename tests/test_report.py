@@ -10,7 +10,7 @@ from fakes import FakeClient, answer, message, record_text
 from fieldcheck import cli, report, runner
 from fieldcheck.config import RunConfig
 from fieldcheck.metrics import proportion
-from fieldcheck.verdict import FIRST_PASS, SOLE, Policy
+from fieldcheck.verdict import CANNOT_JUDGE, NOT_YET, SOLE, Policy
 
 CRITERIA = "# Small classes\n\n## Criteria given to the screener\n\n1. Is the study about class size?\n"
 
@@ -106,7 +106,10 @@ class TestReport:
         assert (data.routed.recall.successes, data.routed.recall.total) == (9, 10)
         assert data.alone.recall.successes == 8
         assert data.verdict.is_provisional
+        # the cautious filter keeps Study 0 (excluded at confidence 4): 10 of 10, but too few to be sure
+        assert data.verdict.mode == NOT_YET
         assert data.verdict.headline in text and data.verdict.one_line in text
+        assert "◐ Promising, not shown" in text and "(cautious filter)" in text
         assert "Not the final score" in text and "mixes the dev split" in text  # split: all
         assert data.limitations[0].title == "This run mixes the dev and test splits, not the final score"
         assert "Small sample: only 10 included records" in text
@@ -116,6 +119,7 @@ class TestReport:
         assert "Not it." in text and "Criterion 1" in text
         # no human baseline: say so plainly
         assert "There is no human-vs-human baseline" in text
+        assert "Does Claude's confidence mean anything here?" in text and "out of a best possible" in text
         # every limitation, what left the machine, and the appendix
         for phrase in ("seen these records", "What wasn't tested", "https://api.example.test", "Prompt hash"):
             assert phrase in text
@@ -152,7 +156,8 @@ class TestReport:
         path, data = report.write_report(make_run(tmp_path, perfect, rater2=True))
         assert data.baseline is not None and data.baseline.n == len(data.preds)
         html = path.read_text(encoding="utf-8")
-        assert "Your two raters agreed" in html
+        assert "Your second rater agreed with your main label" in html
+        assert "Your second rater and Claude together" in html
 
     def test_unanswered_and_fallback(self, tmp_path):
         def respond(params):
@@ -194,7 +199,7 @@ class TestCli:
         assert cli.main(["report", str(run), "--recall-target", "90%"]) == 0
         out = capsys.readouterr().out
         assert out.startswith("Verdict (provisional): ")
-        assert "your 90% target" in out
+        assert "you asked for 90%" in out and "at least 35 includes" in out
         assert f"Report: {run / 'report.html'}" in out
 
     def test_second_screener_flag(self, tmp_path, capsys):
@@ -202,14 +207,59 @@ class TestCli:
         assert cli.main(["report", str(run), "--second-screener-recall", "0.1"]) == 0
         assert "Suitable as a second screener" in capsys.readouterr().out
 
+    def test_resume_with_dry_run_is_refused(self, tmp_path, capsys):
+        assert cli.main(["run", "--resume", str(tmp_path), "--dry-run"]) == 2
+        assert "can't be used with --resume" in capsys.readouterr().out
+
     def test_missing_folder(self, tmp_path, capsys):
         assert cli.main(["report", str(tmp_path / "nope")]) == 1
         assert capsys.readouterr().out.startswith("error: ")
 
+    def test_validate_says_what_the_test_split_could_show(self, tmp_path, capsys):
+        write_items(tmp_path / "items.csv")  # 40 records, 10 includes: 7 in test
+        assert cli.main(["validate", str(tmp_path / "items.csv")]) == 0
+        out = capsys.readouterr().out
+        assert "7 includes, so at best a recall low end of 65%" in out and "can't reach 95%" in out
+        assert "73 includes with none missed (110 with one missed)" in out
+        assert "if Claude misses at most 1" in cli.describe_power(110)
+
     def test_fraction(self):
         assert cli._fraction("95") == 0.95 and cli._fraction("95%") == 0.95 and cli._fraction("0.9") == 0.9
+        assert cli._fraction("1%") == 0.01
+
+    def test_redacted_copy_elsewhere(self, tmp_path, capsys):
+        run = make_run(tmp_path, misses_one)
+        out = tmp_path / "share" / "example.html"
+        assert cli.main(["report", str(run), "--redact", "--out", str(out)]) == 0
+        html = out.read_text(encoding="utf-8")
+        assert "Study 0 on class size reduction" in html  # titles stay
+        assert "Abstract 0 &amp; more." not in html and "Show the abstract" not in html
+        assert "Not it." not in html  # Claude's reasons can quote the abstract
+        assert "This copy leaves out the abstracts and Claude's written reasons" in html
+        assert not (run / "report.html").exists()
+
+    def test_declining_the_token_count_sends_nothing(self, tmp_path, monkeypatch, capsys):
+        import anthropic
+
+        write_items(tmp_path / "items.csv")
+        (tmp_path / "criteria.md").write_text(CRITERIA, encoding="utf-8")
+        (tmp_path / "config.yaml").write_text("items: items.csv\ncriteria: criteria.md\n", encoding="utf-8")
+        client = FakeClient(perfect)
+        client.base_url = "https://api.example.test"
+        monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: client)
+        monkeypatch.setattr("builtins.input", lambda prompt="": "n")
+        assert cli.main(["run", str(tmp_path / "config.yaml"), "--dry-run"]) == 1
+        out = capsys.readouterr().out
+        assert "sends the prompt and the text of 12 of the 12 records" in out
+        assert "Cancelled. Nothing was sent." in out
+        assert client.count_calls == 0 and client.batches_created == []
 
 
-def test_first_pass_on_a_weak_run(tmp_path):
-    _, data = report.write_report(make_run(tmp_path, misses_one))
-    assert data.verdict.mode == FIRST_PASS
+def test_every_request_refused_cannot_be_judged(tmp_path):
+    def refuse(params):
+        return {"type": "succeeded", "message": message(stop_reason="refusal", text="")}
+
+    path, data = report.write_report(make_run(tmp_path, refuse))
+    assert data.verdict.mode == CANNOT_JUDGE
+    assert "10 of the 10 records your team included (100%) got no answer" in data.verdict.headline
+    assert "Suitable" not in path.read_text(encoding="utf-8")

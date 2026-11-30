@@ -89,7 +89,7 @@ class TestKappa:
         assert m.cohen_kappa([I, E, I], [I, E, I]) == 1.0
 
     def test_constant_identical_raters(self):
-        assert m.cohen_kappa([E, E], [E, E]) == 1.0
+        assert math.isnan(m.cohen_kappa([E, E], [E, E]))  # one class only: undefined, not perfect
 
     def test_multiclass(self):
         # 2/4 agree; a = {x:2, y:1, z:1}, b = {x:2, y:2}

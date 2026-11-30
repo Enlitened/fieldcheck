@@ -13,9 +13,13 @@ Exclude:
 - Case reports.
 - Animal studies.
 - Review articles.
-- Non-English or non-peer-reviewed studies.
+- Non-English studies.
 
 (The final review also required a cross-sectional association between hair glucocorticoids and a measure of obesity, simultaneous hair sampling and weight measurement, and excluded studies only of children under 2. Those were applied at full text, so they are **not** used for abstract screening.)
+
+## Left out of the screener's criteria
+
+The paper's exclusion of non-peer-reviewed studies. The screener can't tell peer review from a title and abstract, and the reviewers kept a dissertation at this stage.
 
 ## Source wording (verbatim, Section 2.1 Search strategy and selection criteria)
 

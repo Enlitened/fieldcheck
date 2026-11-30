@@ -1,35 +1,89 @@
 import math
+import time
 
 import pytest
 
 from fieldcheck.metrics import proportion
 from fieldcheck.verdict import (
     CANNOT_JUDGE,
-    FIRST_PASS,
+    CAUTIOUS,
     NOT_SUITABLE,
+    NOT_YET,
     SECOND,
     SOLE,
+    WAYS,
     Evidence,
+    Option,
     Policy,
+    best_low_end,
+    check,
     decide,
     estimate_text,
-    kappa_words,
-    mode_checks,
+    kept_text,
     pct,
     pct_against,
+    pct_bar,
     positives_needed,
 )
 
 
-def evidence(found, positives, *, alone=None, kappa_low=0.6, workload=0.8, split="test"):
-    alone = found if alone is None else alone
-    return Evidence(
+def option(way, found, negatives_ruled_out, positives, total, to_person=0):
+    """Includes Claude drops are ruled out too, so ruled_out counts both."""
+    return Option(
+        way,
         recall=proportion(found, positives),
-        recall_alone=proportion(alone, positives),
-        kappa_low=kappa_low,
-        workload_reduction=workload,
-        split=split,
+        ruled_out=negatives_ruled_out + (positives - found),
+        total=total,
+        negatives_ruled_out=negatives_ruled_out,
+        negatives=total - positives,
+        to_person=to_person,
     )
+
+
+def evidence(
+    sole,
+    cautious,
+    *,
+    total=1000,
+    positives=100,
+    alone=None,
+    unanswered=0,
+    unanswered_positives=0,
+    split="test",
+    to_person=0,
+    test_positives=None,
+    limited=False,
+):
+    """``sole`` and ``cautious`` are (includes kept, team excludes ruled out). Second mirrors sole."""
+    return Evidence(
+        options=(
+            option(SOLE, *sole, positives, total, to_person),
+            option(CAUTIOUS, *cautious, positives, total),
+            option(SECOND, *sole, positives, total),
+        ),
+        recall_alone=proportion(sole[0] if alone is None else alone, positives),
+        unanswered=unanswered,
+        unanswered_positives=unanswered_positives,
+        total=total,
+        split=split,
+        test_positives=test_positives,
+        limited=limited,
+    )
+
+
+# The Filges_2018 dev run: 277 records, 16 includes, 261 excludes. Claude excluded 259
+# records (4 of them includes, so 255 of the team's excludes); 237 of those at confidence
+# 5, none of them includes. 4 unsure. The file's test split has 38 includes.
+FILGES = dict(
+    sole=(12, 255),
+    cautious=(16, 237),
+    total=277,
+    positives=16,
+    alone=10,
+    split="dev",
+    to_person=4,
+    test_positives=38,
+)
 
 
 class TestFormatting:
@@ -38,44 +92,81 @@ class TestFormatting:
         assert pct(0.505, 1) == "50.5%"
         assert pct(math.nan) == "n/a"
 
+    def test_pct_bar_keeps_needed_decimals(self):
+        assert pct_bar(0.95) == "95%"
+        assert pct_bar(0.975) == "97.5%"
+        assert pct_bar(0.995) == "99.5%"
+
     def test_pct_against_adds_decimals_until_they_differ(self):
         assert pct_against(0.5, 0.8) == ("50%", "80%")
         assert pct_against(0.9504, 0.95) == ("95.04%", "95.00%")
         assert pct_against(0.95, 0.95) == ("95%", "95%")
+        assert pct_against(0.96, 0.975) == ("96%", "97.5%")
 
     def test_estimate_text(self):
         # Wilson interval for 12 of 16, worked by hand: (0.5050, 0.8982)
         assert estimate_text(proportion(12, 16)) == "75% (95% CI 51–90%)"
         assert estimate_text(proportion(0, 0)) == "n/a (nothing to measure)"
 
-    def test_kappa_words(self):
-        assert kappa_words(-0.1) == "worse than chance"
-        assert kappa_words(0.15) == "slight"
-        assert kappa_words(0.4) == "fair"
-        assert kappa_words(0.69) == "substantial"
-        assert kappa_words(0.9) == "almost perfect"
-        assert kappa_words(math.nan) == "can't be measured"
+    def test_kept_text(self):
+        # 16 of 16: low end 16 / (16 + 1.96²) = 0.806
+        assert kept_text(proportion(16, 16)) == "all 16 of your team's includes (100%; 95% CI 81–100%)"
+        assert kept_text(proportion(12, 16)) == "12 of 16 of your team's includes (75%; 95% CI 51–90%)"
+
+    def test_kept_text_near_the_bar_adds_a_decimal(self):
+        # 100 of 101: low end 94.6%, which would round to "95" beside "below the 95% needed"
+        assert "(99.0%; 95% CI 94.6–99.8%)" in kept_text(proportion(100, 101), bar=0.95)
 
 
-class TestPositivesNeeded:
+class TestSampleSize:
     def test_hand_worked(self):
         # All n found: the Wilson low end is n / (n + z²), z² = 3.8415.
         # 95%: n ≥ 19 z² = 72.99 → 73.   90%: n ≥ 9 z² = 34.57 → 35.
         assert positives_needed(0.95) == 73
         assert positives_needed(0.90) == 35
 
-    def test_rejects_silly_targets(self):
+    def test_with_misses(self):
+        assert positives_needed(0.95, misses=1) == 110
+        assert positives_needed(0.95, misses=2) == 142
+
+    def test_extreme_target_is_fast(self):
+        start = time.perf_counter()
+        n = positives_needed(0.99999999)
+        assert n > 300_000_000 and time.perf_counter() - start < 0.1
+
+    def test_rejects_silly_inputs(self):
         with pytest.raises(ValueError):
             positives_needed(1.0)
+        with pytest.raises(ValueError):
+            positives_needed(0.9, misses=-1)
+
+    def test_best_low_end(self):
+        best, misses = best_low_end(38, 0.95)  # Filges_2018's test split
+        assert best == pytest.approx(38 / (38 + 1.959963984540054**2)) and misses == -1
+        assert best_low_end(110, 0.95)[1] == 1
+        assert best_low_end(73, 0.95)[1] == 0
+        assert math.isnan(best_low_end(0, 0.95)[0])
 
 
 class TestPolicy:
     def test_defaults(self):
         p = Policy()
-        assert (p.recall_target, p.second_screener_recall, p.min_positives) == (0.95, 0.80, 30)
+        assert (p.recall_target, p.second_screener_recall, p.min_screen_out, p.max_unanswered) == (
+            0.95,
+            0.80,
+            0.50,
+            0.05,
+        )
+        assert p.bar(SOLE) == p.bar(CAUTIOUS) == 0.95 and p.bar(SECOND) == 0.80
 
     @pytest.mark.parametrize(
-        "kw", [{"recall_target": 95}, {"recall_target": 0.9, "second_screener_recall": 0.95}]
+        "kw",
+        [
+            {"recall_target": 95},
+            {"recall_target": 0.9, "second_screener_recall": 0.95},
+            {"min_screen_out": 1.5},
+            {"max_unanswered": -0.1},
+        ],
     )
     def test_rejects_bad_bars(self, kw):
         with pytest.raises(ValueError):
@@ -83,64 +174,150 @@ class TestPolicy:
 
 
 class TestDecide:
-    def test_sole_screener_needs_the_low_end_above_target(self):
-        v = decide(evidence(200, 200))  # low end 98.1%
+    def test_sole_screener(self):
+        v = decide(evidence(sole=(200, 700), cautious=(200, 600), positives=200))  # low end 98.1%
         assert v.mode == SOLE
-        assert "sole screener" in v.headline
+        assert v.headline.startswith("Suitable as the sole screener")
+        assert "Claude rules out 70% of records unread" in v.headline
         assert not v.is_provisional
 
-    def test_high_point_estimate_is_not_enough(self):
-        # 96% measured, but the low end is 90.1%: not the sole screener.
-        v = decide(evidence(96, 100))
-        assert v.mode == SECOND
+    def test_cautious_filter(self):
+        # Sole: 96 of 100, low end 90.2%: not enough. Cautious: 100 of 100, low end 96.3%.
+        v = decide(evidence(sole=(96, 800), cautious=(100, 600)))
+        assert v.mode == CAUTIOUS
+        assert v.headline.startswith("Suitable as a cautious filter")
+        assert "spares a person 60% of the reading" in v.headline
         assert "Not suitable as the sole screener" in v.headline
-        assert "below your 95% target" in v.headline
 
-    def test_first_pass_for_the_filges_dev_run(self):
-        v = decide(evidence(12, 16, alone=10, kappa_low=0.46, split="dev"))
-        assert v.mode == FIRST_PASS
-        assert v.headline.startswith("Suitable only as a first-pass filter")
-        assert "75% (95% CI 51–90%)" in v.headline
-        assert "below the 80% a second screener needs and your 95% target" in v.headline
-        assert any("62%" in n for n in v.notes)  # recall without unsure sent to a person
-        assert len(v.provisional) == 2  # dev split, and only 16 includes
-        assert "73 includes" in v.provisional[1]
+    def test_second_screener(self):
+        # 95 of 100: low end 88.8%, short of 95% but above the 80% second-screener bar.
+        v = decide(evidence(sole=(95, 800), cautious=(95, 600)))
+        assert v.mode == SECOND
+        assert "second screener" in v.headline
+        assert "Not suitable for dropping records unread" in v.headline
 
-    def test_not_suitable_when_agreement_is_near_chance(self):
-        v = decide(evidence(12, 16, kappa_low=0.1))
-        assert v.mode == NOT_SUITABLE
-        assert v.headline.startswith("Not suitable")
+    def test_filges_dev_run_is_promising_not_shown(self):
+        v = decide(evidence(**FILGES))
+        assert v.mode == NOT_YET
+        assert v.headline.startswith(
+            "Not yet shown. Closest: as a cautious filter, Claude kept all 16 of your team's includes "
+            "and would have spared a person 86% of the reading."
+        )
+        assert "could be as low as 81%, and you asked for 95%" in v.headline
+        # its test split can't settle it: 38 of 38 has a low end of 90.8%
+        assert "test split has only 38 includes" in v.headline and "at most 91%" in v.headline
+        assert [c.promising for c in v.checks] == [False, True, False]
+        assert not any(c.passed for c in v.checks)
+        assert any("10 of 16" in n for n in v.notes)  # if nobody checks unsure
+        assert len(v.provisional) == 3
+        assert "73 includes with none missed (110 if one is missed)" in v.provisional[1]
+        assert "not independent evidence" in v.provisional[2]  # the cautious rule came from dev results
 
-    def test_nan_kappa_fails_the_first_pass_check(self):
-        assert decide(evidence(5, 16, kappa_low=math.nan)).mode == NOT_SUITABLE
+    def test_promising_says_when_the_test_split_could_settle_it(self):
+        v = decide(evidence(**FILGES | {"test_positives": 110}))
+        assert "test split has 110 includes: enough to show 95% if Claude misses at most 1" in v.headline
 
-    def test_cannot_judge_without_includes(self):
-        v = decide(evidence(0, 0))
-        assert v.mode == CANNOT_JUDGE
+    def test_promising_on_the_test_split_asks_for_more_data(self):
+        v = decide(evidence(**FILGES | {"split": "test"}))
+        assert v.mode == NOT_YET and "needs a larger set of labelled records" in v.headline
+        assert not any("independent evidence" in p for p in v.provisional)
+
+    def test_every_request_refused_cannot_be_judged(self):
+        # Unanswered records count as kept, so recall looks perfect. It must not pass.
+        v = decide(
+            evidence(
+                sole=(100, 0), cautious=(100, 0), unanswered=1000, unanswered_positives=100, to_person=1000
+            )
+        )
+        assert v.mode == CANNOT_JUDGE and "got no answer" in v.headline
         assert v.checks == ()
 
-    def test_all_split_is_not_a_clean_test(self):
-        v = decide(evidence(200, 200, split="all"))
-        assert v.is_provisional and "not a clean test" in v.provisional[0]
+    def test_refusing_only_the_includes_cannot_be_judged(self):
+        # 80 includes in 3,800 records (2.1%), every include refused: only 2.1% unanswered overall.
+        v = decide(
+            evidence(
+                sole=(80, 3720),
+                cautious=(80, 3720),
+                total=3800,
+                positives=80,
+                unanswered=80,
+                unanswered_positives=80,
+            )
+        )
+        assert v.mode == CANNOT_JUDGE
+        assert "80 of the 80 records your team included (100%) got no answer" in v.headline
+
+    def test_unanswered_threshold(self):
+        ok = dict(sole=(200, 700), cautious=(200, 600), positives=200)
+        assert decide(evidence(**ok, unanswered=50)).mode == SOLE  # 5%: allowed
+        assert decide(evidence(**ok, unanswered=51)).mode == CANNOT_JUDGE
+
+    def test_including_everything_saves_nothing(self):
+        v = decide(evidence(sole=(100, 0), cautious=(100, 0)))
+        assert v.mode == NOT_SUITABLE
+        assert "rules out only 0% of the records your team excluded" in v.headline
+        assert not any(c.passed or c.promising for c in v.checks)
+
+    def test_keeping_most_irrelevant_records_fails(self):
+        # Perfect recall, but Claude rules out only 100 of 900 excludes: 900 go on to full text.
+        v = decide(evidence(sole=(100, 100), cautious=(100, 100)))
+        assert v.mode == NOT_SUITABLE and "rules out only 11%" in v.headline
+
+    def test_not_suitable_on_recall(self):
+        v = decide(evidence(sole=(5, 200), cautious=(8, 150), total=277, positives=16))
+        assert v.mode == NOT_SUITABLE
+        assert "kept 5 of 16" in v.headline and "kept just 8 of 16" in v.headline
+
+    def test_not_suitable_when_claude_is_rarely_certain(self):
+        v = decide(evidence(sole=(50, 800), cautious=(100, 9)))
+        assert v.mode == NOT_SUITABLE
+        assert "fully confident about too few of its excludes (1% of your team's excludes)" in v.headline
+
+    def test_cannot_judge_without_includes(self):
+        ev = Evidence(
+            options=tuple(Option(w, proportion(0, 0), 10, 20, 10, 20) for w in WAYS),
+            recall_alone=proportion(0, 0),
+            unanswered=0,
+            unanswered_positives=0,
+            total=20,
+            split="test",
+        )
+        v = decide(ev)
+        assert v.mode == CANNOT_JUDGE and "none of the scored records" in v.headline
 
     def test_target_is_configurable(self):
-        ev = evidence(96, 100)  # low end 90.1%
+        ev = evidence(sole=(96, 800), cautious=(96, 700))  # low end 90.2%
         assert decide(ev, Policy(recall_target=0.90)).mode == SOLE
         assert decide(ev, Policy(recall_target=0.95)).mode == SECOND
 
     def test_second_screener_bar_is_configurable(self):
-        ev = evidence(12, 16)  # low end 50.5%
+        ev = evidence(**FILGES)  # low end of Claude's own recall 50.5%
         assert decide(ev, Policy(second_screener_recall=0.5)).mode == SECOND
 
-    def test_checks_report_each_mode(self):
-        checks = mode_checks(evidence(12, 16, kappa_low=0.46), Policy())
-        assert [c.mode for c in checks] == [SOLE, SECOND, FIRST_PASS]
-        assert [c.passed for c in checks] == [False, False, True]
-        assert checks[0].measured == "low end 50.5%"
+    def test_mixed_split_and_sampled_runs_are_provisional(self):
+        ok = dict(sole=(200, 700), cautious=(200, 600), positives=200)
+        assert "not a clean test" in decide(evidence(**ok, split="all")).provisional[0]
+        assert "scored a sample" in decide(evidence(**ok, limited=True)).provisional[0]
 
-    def test_sole_screener_that_saves_little_says_so(self):
-        v = decide(evidence(200, 200, workload=0.05))
-        assert any("saves little" in n for n in v.notes)
+    def test_unanswered_includes_are_flagged(self):
+        v = decide(evidence(sole=(200, 700), cautious=(200, 600), positives=200, unanswered_positives=3))
+        assert any("3 of the includes counted as kept got no answer" in n for n in v.notes)
 
     def test_no_note_when_unsure_changes_nothing(self):
-        assert decide(evidence(96, 100)).notes == ()
+        assert decide(evidence(sole=(95, 800), cautious=(95, 600))).notes == ()
+
+
+class TestCheck:
+    def test_texts(self):
+        ev = evidence(**FILGES)
+        sole, cautious, second = (check(ev.option(w), Policy()) for w in WAYS)
+        assert sole.reading == (
+            "Claude rules out 259 of 277 (94%). Of the 18 kept, 14 go straight to full text and 4 to a person"
+        )
+        assert cautious.reading == "Claude rules out 237 of 277 (86%). A person screens the other 40"
+        assert cautious.kept.startswith("16 of 16 includes kept: 100% (95% CI 81–100%)")
+        assert cautious.bar.startswith("Low end of recall at least 95% (your target)")
+        assert "at least 50% of the records your team excluded" in cautious.bar
+        assert second.reading == "One person screens all 277, instead of two. Claude also sends 18 forward"
+        assert second.kept.startswith("Claude on its own kept 12 of 16")
+        assert "stand-in for one human screener" in second.bar

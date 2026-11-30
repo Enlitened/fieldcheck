@@ -40,7 +40,29 @@ def cmd_validate(args: argparse.Namespace) -> int:
     )
     dual = sum(i.label_rater2 is not None for i in result.items)
     print(f"second-rater labels: {dual or 'none'}")
+    print(describe_power(sum(i.label == POSITIVE for i in test), args.recall_target))
     return 0
+
+
+def describe_power(test_positives: int, target: float = 0.95) -> str:
+    """What the test split could show at best, before anyone spends anything."""
+    from fieldcheck.verdict import best_low_end, pct_against, pct_bar, positives_needed
+
+    need0, need1 = positives_needed(target), positives_needed(target, 1)
+    if test_positives == 0:
+        return "the test split has no includes, so recall can't be measured on it"
+    best, misses = best_low_end(test_positives, target)
+    head = (
+        f"what the test split could show: {test_positives} includes, so at best a recall low end of "
+        f"{pct_against(best, target)[0]} (none missed)."
+    )
+    if misses < 0:
+        return (
+            f"{head} That can't reach {pct_bar(target)}: it takes {need0} includes with none missed "
+            f"({need1} with one missed)."
+        )
+    allowed = "none" if misses == 0 else f"at most {misses}"
+    return f"{head} It can show {pct_bar(target)} if Claude misses {allowed}."
 
 
 def cmd_data_synergy(args: argparse.Namespace) -> int:
@@ -78,7 +100,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     endpoint = str(client.base_url)
 
     if args.resume:
-        run, prepared = runner.load_run(args.resume)
+        if args.dry_run:
+            print("error: --dry-run can't be used with --resume (a resumed run may send requests)")
+            return 2
+        run, prepared = runner.load_run(args.resume, endpoint=endpoint)
         print(f"Resuming {run.path}")
     else:
         overrides = {
@@ -90,6 +115,10 @@ def cmd_run(args: argparse.Namespace) -> int:
         }
         cfg = load_config(args.config, overrides)
         prepared = runner.prepare(cfg)
+        print(runner.describe_preflight(prepared, endpoint))
+        if not (args.yes or _confirm("Send them for counting?")):
+            print("Cancelled. Nothing was sent.")
+            return 1
         estimate = runner.estimate_cost(client, prepared)
         print(runner.describe_estimate(prepared, estimate, endpoint))
         if cfg.split != "dev":
@@ -103,11 +132,15 @@ def cmd_run(args: argparse.Namespace) -> int:
         if not (args.yes or _confirm(f"\nSend {estimate.n_items:,} records to Claude?")):
             print("Cancelled. Nothing was sent.")
             return 1
-        run = runner.RunDir.create(prepared, endpoint)
+        sampled = min(runner.ESTIMATE_SAMPLE, len(prepared.texts))
+        run = runner.RunDir.create(prepared, endpoint, preflight_records=sampled)
         print(f"Run folder: {run.path}")
 
     try:
-        summary = runner.execute(client, run, prepared)
+        confirm = None
+        if args.resume and not args.yes:
+            confirm = lambda n: _confirm(f"Send {n:,} records that have no answer yet?")  # noqa: E731
+        summary = runner.execute(client, run, prepared, confirm=confirm)
     except KeyboardInterrupt:
         print(
             "\nStopped waiting. A submitted batch keeps running on Anthropic's side; "
@@ -120,8 +153,11 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def _fraction(value: str) -> float:
-    """Accept 0.95, 95 or 95%."""
-    x = float(value.strip().rstrip("%"))
+    """Accept 0.95, 95 or 95%. "1%" means one percent, not 100%."""
+    value = value.strip()
+    if value.endswith("%"):
+        return float(value[:-1]) / 100
+    x = float(value)
     return x / 100 if x > 1 else x
 
 
@@ -131,8 +167,10 @@ def cmd_report(args: argparse.Namespace) -> int:
     try:
         path, data = report.write_report(
             args.run_folder,
+            out=args.out,
             recall_target=args.recall_target,
             second_screener_recall=args.second_screener_recall,
+            redact=args.redact,
         )
     except (OSError, ValueError) as err:
         print(f"error: {err}")
@@ -151,6 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("validate", help="check an items.csv and show how it will be split")
     p.add_argument("items", help="path to items.csv (columns: id, text, label[, label_rater2])")
     p.add_argument("--dev-fraction", type=float, default=0.3)
+    p.add_argument("--recall-target", type=_fraction, default=0.95, help="recall to aim for (default 95%%)")
     p.set_defaults(func=cmd_validate)
 
     r = sub.add_parser("run", help="run Claude on a split and save every answer (asks before spending)")
@@ -164,7 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--limit", type=int, help="send only this many items (a trial run)")
     r.add_argument("--mode", choices=MODES, help="batch (half price, default) or sync (direct calls)")
     r.add_argument("--dry-run", action="store_true", help="show the cost estimate and stop")
-    r.add_argument("--yes", action="store_true", help="don't ask before sending")
+    r.add_argument("--yes", action="store_true", help="don't ask before counting tokens or sending")
     r.set_defaults(func=cmd_run)
 
     rep = sub.add_parser("report", help="write report.html for a finished run, with a verdict")
@@ -181,6 +220,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="recall Claude must reach to be a second screener (default 80%%, or the recall target "
         "if that is lower)",
     )
+    rep.add_argument(
+        "--redact",
+        action="store_true",
+        help="leave out abstracts and Claude's written reasons (which quote them), for a copy to share",
+    )
+    rep.add_argument("--out", help="where to write the report (default: report.html in the run folder)")
     rep.set_defaults(func=cmd_report)
 
     data = sub.add_parser("data", help="prepare public datasets for case studies")

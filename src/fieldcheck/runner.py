@@ -20,6 +20,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import platform
 import time
 from collections import Counter
@@ -32,6 +33,7 @@ from pathlib import Path
 import anthropic
 
 from fieldcheck import __version__
+from fieldcheck.assess import is_fallback
 from fieldcheck.config import RunConfig
 from fieldcheck.items import Item, load_items
 from fieldcheck.metrics import (
@@ -58,6 +60,7 @@ from fieldcheck.splits import stratified_split
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MIN_CACHEABLE_TOKENS = 512  # shorter prefixes are silently not cached on current models
+ESTIMATE_SAMPLE = 20  # records whose text is sent to the token counter for the cost estimate
 
 # Final outcomes are kept. Retryable ones are sent again by ``--resume``.
 FINAL = {"ok", "refused", "truncated", "invalid_output", "rejected"}
@@ -123,7 +126,10 @@ def select_items(cfg: RunConfig, items: list[Item]) -> list[tuple[Item, str]]:
     tagged = {"dev": [(i, "dev") for i in dev], "test": [(i, "test") for i in test]}
     chosen = tagged["dev"] + tagged["test"] if cfg.split == "all" else tagged[cfg.split]
     if cfg.limit is not None and cfg.limit < len(chosen):
-        keep = {i.id for i, _ in sorted(chosen, key=lambda t: _rank(cfg.split_seed, t[0].id))[: cfg.limit]}
+        # Salted differently from the split, which ranks by the same hash: otherwise a limited
+        # ``split: all`` run would take only the lowest-ranked items, which are the dev split.
+        salt = f"{cfg.split_seed}:limit"
+        keep = {i.id for i, _ in sorted(chosen, key=lambda t: _rank(salt, t[0].id))[: cfg.limit]}
         chosen = [t for t in chosen if t[0].id in keep]
     order = {item.id: n for n, item in enumerate(items)}
     return sorted(chosen, key=lambda t: order[t[0].id])
@@ -139,6 +145,10 @@ def prepare(cfg: RunConfig) -> Prepared:
         cid = f"i{n:05d}"
         plan.append(PlannedItem(cid, item.id, split, item.label))
         texts[cid] = item.text
+    if not plan:
+        raise ValueError(
+            f"the {cfg.split} split of {cfg.items} has no items; add more records or change dev_fraction"
+        )
     items_sha = hashlib.sha256(cfg.items.read_bytes()).hexdigest()
     return Prepared(cfg, system_prompt, plan, texts, items_sha)
 
@@ -167,13 +177,24 @@ def _count(client, params: dict) -> int:
     return client.messages.count_tokens(**{k: params[k] for k in _COUNTABLE if k in params}).input_tokens
 
 
-def estimate_cost(client, prepared: Prepared, sample_size: int = 20) -> CostEstimate:
+def describe_preflight(prepared: Prepared, endpoint: str, sample_size: int = ESTIMATE_SAMPLE) -> str:
+    """What the (free) cost estimate sends, shown before it sends anything."""
+    n = min(sample_size, len(prepared.texts))
+    return (
+        f"To estimate the cost, fieldcheck first sends the prompt and the text of {n} of the "
+        f"{len(prepared.texts):,} records to {endpoint} for token counting. Counting is free and "
+        "nothing is answered. Item ids, labels and other columns are not sent."
+    )
+
+
+def estimate_cost(client, prepared: Prepared, sample_size: int = ESTIMATE_SAMPLE) -> CostEstimate:
     """Estimate a run's cost with the (free) token-counting endpoint.
 
     Input tokens are counted exactly for the fixed prompt and for a sample of records,
     then scaled by text length. Output tokens can't be counted in advance, so the
-    estimate uses ``output_tokens_guess`` and the ceiling assumes every answer runs to
-    ``max_tokens`` with no cache hits. A run can't cost more than the ceiling.
+    estimate uses ``output_tokens_guess``. The worst case assumes every answer runs to
+    ``max_tokens`` with no cache hits; it is still scaled from a sample, so it is an
+    estimate, not an enforced limit, and retries add to it.
     """
     cfg, texts = prepared.cfg, list(prepared.texts.values())
     n = len(texts)
@@ -231,10 +252,11 @@ def describe_estimate(prepared: Prepared, est: CostEstimate, endpoint: str) -> s
         f"  answers:        ~{est.output_tokens_per_item:,} tokens each (a guess: thinking can't be "
         "counted in advance)",
         f"  estimated cost: ${est.estimate_usd:,.2f}",
-        f"  ceiling:        ${est.ceiling_usd:,.2f} (no cache hits and every answer at "
-        f"max_tokens {cfg.max_tokens:,})",
+        f"  worst case:     ~${est.ceiling_usd:,.2f} (no cache hits and every answer at "
+        f"max_tokens {cfg.max_tokens:,}; scaled from a sample, not enforced)",
         "",
-        f"What leaves this machine: the text of {est.n_items:,} records, sent to {endpoint}.",
+        f"What leaves this machine: the text of {est.n_items:,} records, each with the instructions "
+        f"and your criteria, sent to {endpoint}.",
         "Item ids, human labels and other columns are not sent.",
     ]
     return "\n".join(lines)
@@ -248,7 +270,8 @@ class RunDir:
         self.path = Path(path)
 
     @classmethod
-    def create(cls, prepared: Prepared, endpoint: str) -> RunDir:
+    def create(cls, prepared: Prepared, endpoint: str, preflight_records: int = 0) -> RunDir:
+        """``preflight_records``: how many records' text the cost estimate sent for token counting."""
         cfg = prepared.cfg
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         base = f"{stamp}-{cfg.name}-{cfg.model.removeprefix('claude-')}-{cfg.split}"
@@ -266,6 +289,7 @@ class RunDir:
                 "prompt_sha256": prompt_sha256(prepared.system_prompt),
                 "items_sha256": prepared.items_sha256,
                 "endpoint": endpoint,
+                "preflight_records": preflight_records,
                 "created": datetime.now().astimezone().isoformat(timespec="seconds"),
                 "versions": {
                     "fieldcheck": __version__,
@@ -297,20 +321,35 @@ class RunDir:
                 n += 1
         return n
 
-    def latest_results(self) -> dict[str, dict]:
-        """The most recent result for each request id (a retry replaces an earlier failure)."""
+    def all_results(self) -> list[dict]:
+        """Every raw result in arrival order, including earlier failed attempts.
+
+        Lines are split on newlines only (JSON may contain other line separators, such
+        as U+2028). A cut-off last line, left by an interrupted write, is skipped: that
+        request is sent again.
+        """
         p = self.path / "responses.jsonl"
-        out: dict[str, dict] = {}
-        if p.exists():
-            for line in p.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    r = json.loads(line)
-                    out[r["custom_id"]] = r
+        if not p.exists():
+            return []
+        lines = [line for line in p.read_text(encoding="utf-8").split("\n") if line.strip()]
+        out = []
+        for n, line in enumerate(lines):
+            try:
+                out.append(json.loads(line))
+            except json.JSONDecodeError:
+                if n == len(lines) - 1:
+                    break
+                raise
         return out
 
+    def latest_results(self) -> dict[str, dict]:
+        """The most recent result for each request id (a retry replaces an earlier failure)."""
+        return {r["custom_id"]: r for r in self.all_results()}
 
-def load_run(path: str | Path) -> tuple[RunDir, Prepared]:
-    """Reopen a run folder, checking the items file hasn't changed since it started."""
+
+def load_run(path: str | Path, endpoint: str | None = None) -> tuple[RunDir, Prepared]:
+    """Reopen a run folder, checking the items file, the prompt and (if given) the API
+    endpoint are the ones the run started with."""
     run = RunDir(Path(path))
     meta = run.read_json("config.json")
     if meta is None:
@@ -322,6 +361,13 @@ def load_run(path: str | Path) -> tuple[RunDir, Prepared]:
     by_id = {i.id: i for i in load_items(cfg.items).items}
     texts = {p.custom_id: by_id[p.item_id].text for p in plan}
     system_prompt = (run.path / "prompt.txt").read_text(encoding="utf-8")
+    if prompt_sha256(system_prompt) != meta["prompt_sha256"]:
+        raise ValueError(f"{run.path / 'prompt.txt'} has changed since this run started; start a new run")
+    if endpoint is not None and endpoint != meta["endpoint"]:
+        raise ValueError(
+            f"this run was sent to {meta['endpoint']}, but the API client now points at {endpoint}; "
+            "resume it with the original endpoint"
+        )
     return run, Prepared(cfg, system_prompt, plan, texts, meta["items_sha256"])
 
 
@@ -460,12 +506,21 @@ def pending_ids(run: RunDir, prepared: Prepared) -> list[str]:
     ]
 
 
-def execute(client, run: RunDir, prepared: Prepared, echo: Echo = print, **batch_opts) -> dict:
+def execute(
+    client,
+    run: RunDir,
+    prepared: Prepared,
+    echo: Echo = print,
+    confirm: Callable[[int], bool] | None = None,
+    **batch_opts,
+) -> dict:
     """Send everything that has no final answer yet, then write predictions and the summary.
 
     On a fresh run that is every item. On ``--resume`` it first collects any batch
     still in flight. Items that failed for a temporary reason (server error, expiry)
     are sent once more; anything still failing after that is left for ``--resume``.
+    ``confirm(n)``, if given, is asked before any new requests are sent; collecting a
+    batch already in flight needs no confirmation.
     """
     batch = prepared.cfg.mode == "batch"
     if batch:
@@ -473,6 +528,9 @@ def execute(client, run: RunDir, prepared: Prepared, echo: Echo = print, **batch
     for attempt in range(2):
         ids = pending_ids(run, prepared)
         if not ids:
+            break
+        if confirm is not None and not confirm(len(ids)):
+            echo("Not sending them. Nothing new was sent.")
             break
         if attempt:
             echo(f"Sending again {len(ids):,} requests that failed for a temporary reason")
@@ -549,23 +607,43 @@ def finalise(run: RunDir, prepared: Prepared) -> dict:
         "statuses": dict(statuses),
         "retryable": sum(statuses[s] for s in RETRYABLE),
         "served_by_other_model": sum(
-            1 for o in outcomes.values() if o.served_by and o.served_by != cfg.model
+            1 for o in outcomes.values() if is_fallback(o.served_by or "", cfg.model)
         ),
         "usage": usage.__dict__,
         "cost_usd": round(cost, 4),
-        "cost_per_1000_items_usd": round(1000 * cost / max(1, len(answered)), 4),
+        "cost_per_1000_items_usd": round(1000 * cost / max(1, len(prepared.plan)), 4),  # per record sent
         "prices_checked": PRICES_CHECKED,
         "agreement": _agreement(answered),
         "what_left_this_machine": {
             "endpoint": run.read_json("config.json")["endpoint"],
             "model": cfg.model,
-            "records_sent": len(latest),
+            "records_sent": len({r["custom_id"] for r in run.all_results() if _reached_api(r)}),
+            "records_sent_for_token_counting": meta_preflight(run),
             "fields_sent": ["text"],
-            "inference_geo": cfg.inference_geo or "default (global)",
+            "inference_geo": cfg.inference_geo or "not set (the API's default for your workspace)",
         },
     }
     run.write_json("summary.json", summary)
     return summary
+
+
+def _r4(x: float) -> float | None:
+    """Round for summary.json; an undefined value is written as null, not NaN (invalid JSON)."""
+    return None if math.isnan(x) else round(x, 4)
+
+
+def meta_preflight(run: RunDir) -> int:
+    return (run.read_json("config.json") or {}).get("preflight_records", 0)
+
+
+def _reached_api(result: dict) -> bool:
+    """False for a request that failed before reaching the API (a connection error)."""
+    r = result.get("result") or {}
+    if r.get("type") != "errored":
+        return True
+    err = r.get("error") or {}
+    inner = err.get("error") if isinstance(err.get("error"), dict) else err
+    return inner.get("type") != "connection_error"
 
 
 def _agreement(answered: list[tuple[PlannedItem, ScreeningAnswer]]) -> dict:
@@ -583,8 +661,8 @@ def _agreement(answered: list[tuple[PlannedItem, ScreeningAnswer]]) -> dict:
         "answered": len(answered),
         "unsure": sum(a.decision == UNSURE for _, a in answered),
         "confusion": c.__dict__,
-        "recall": [round(rec.value, 4), round(rec.low, 4), round(rec.high, 4)],
-        "specificity": [round(spec.value, 4), round(spec.low, 4), round(spec.high, 4)],
+        "recall": [_r4(rec.value), _r4(rec.low), _r4(rec.high)],
+        "specificity": [_r4(spec.value), _r4(spec.low), _r4(spec.high)],
         "note": "unsure counted as include; 95% Wilson intervals",
     }
 

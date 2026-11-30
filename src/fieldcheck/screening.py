@@ -127,6 +127,12 @@ def parse_answer(text: str) -> ScreeningAnswer:
         raise ValueError(f"answer is not JSON: {err}") from None
     if not isinstance(data, dict):
         raise ValueError("answer is not a JSON object")
+    missing = [k for k in OUTPUT_SCHEMA["required"] if k not in data]
+    extra = sorted(set(data) - set(OUTPUT_SCHEMA["properties"]))
+    if missing or extra:
+        raise ValueError(
+            f"answer doesn't fit the schema (missing: {missing or 'none'}; extra: {extra or 'none'})"
+        )
     decision = data.get("decision")
     if decision not in (POSITIVE, NEGATIVE, UNSURE):
         raise ValueError(f"unknown decision {decision!r}")

@@ -1,18 +1,30 @@
 """The verdict: which way of using Claude the evidence supports.
 
 Everything here is a pure function of a few numbers, so the logic can be read and
-tested on its own. The rule is deliberately conservative: a way of working is named
-only when the *low end* of the recall confidence interval clears its bar, not the
-headline figure. Recall is the share of your team's includes that Claude kept; a
-missed relevant study is the costly error in screening.
+tested on its own. Each way of working is judged on two things together:
 
-The modes, from most to least trust placed in Claude:
+- **recall**: the share of your team's includes that stay in play (are not dropped).
+  Missing a relevant study is the costly error, so a way of working is named only when
+  the *low end* of the two-sided 95% Wilson interval clears its bar (in effect 97.5%
+  one-sided confidence), not the headline figure.
+- **screening out**: the share of your team's *excludes* that Claude rules out. A way
+  of working that keeps most irrelevant records saves little reading and sends them
+  on to full text, so it must rule out at least ``Policy.min_screen_out`` of them.
 
-- sole screener: Claude's decisions stand; a person reads only what it marks ``unsure``
-- second screener: Claude screens alongside one person; a record goes forward if either
-  of them says include
-- first-pass filter: Claude sorts the records, and a person still checks every exclude
-- not suitable
+The ways of working, from most to least trust placed in Claude:
+
+- sole screener: Claude's decisions stand. Its includes go on to full text, and a
+  person reads what it marks unsure or doesn't answer.
+- cautious filter: Claude drops only the records it excludes with full confidence
+  (5 of 5). A person screens everything else. The confidence level is fixed in the
+  code, not tuned on the records being scored.
+- second screener: Claude and one person both screen every record. A record goes
+  forward if either says include (Claude's unsure records go forward too). Nothing is
+  dropped on Claude's word alone.
+
+If none clears its bar but one does on the headline figure, the verdict is "not yet
+shown" (usually too few includes), otherwise "not suitable". Too many unanswered
+records or includes, or no includes at all, give "can't judge".
 """
 
 from __future__ import annotations
@@ -20,37 +32,46 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from fieldcheck.metrics import Estimate, wilson_interval
+from fieldcheck.metrics import Z_95, Estimate, wilson_interval
 
 SOLE = "sole_screener"
+CAUTIOUS = "cautious_filter"
 SECOND = "second_screener"
-FIRST_PASS = "first_pass"
+NOT_YET = "not_yet_shown"
 NOT_SUITABLE = "not_suitable"
 CANNOT_JUDGE = "cannot_judge"
 
+WAYS = (SOLE, CAUTIOUS, SECOND)  # most trust in Claude first
+
 MODE_LABELS = {
     SOLE: "Sole screener",
+    CAUTIOUS: "Cautious filter",
     SECOND: "Second screener",
-    FIRST_PASS: "First-pass filter",
+    NOT_YET: "Not yet shown",
     NOT_SUITABLE: "Not suitable",
     CANNOT_JUDGE: "Can't judge yet",
 }
 
 MODE_DESCRIPTIONS = {
-    SOLE: "Claude's decisions stand. A person reads only the records it marks unsure.",
-    SECOND: "Claude and one person screen every record. A record goes forward if either says include.",
-    FIRST_PASS: "Claude sorts the records. A person still checks every record Claude excludes.",
+    SOLE: "Claude's decisions stand. Its includes go on to full text; a person reads the records it marks "
+    "unsure or doesn't answer.",
+    CAUTIOUS: "Claude drops only the records it excludes with full confidence (5 of 5). A person screens "
+    "everything else.",
+    SECOND: "Claude and one person both screen every record. A record goes forward if either says include "
+    "(Claude's unsure records go forward too).",
 }
 
 ONE_LINE = {
     SOLE: "Claude can screen records like these on its own, with a person checking the ones it is "
     "unsure about.",
+    CAUTIOUS: "Claude can safely set aside the records it is certain are irrelevant, but a person must "
+    "still screen everything else.",
     SECOND: "Claude can stand in for one of two human screeners, as long as a record goes forward "
     "whenever either of them says include.",
-    FIRST_PASS: "Claude can sort records like these for us, but a person must still check everything "
-    "it rejects.",
+    NOT_YET: "The early results are promising, but there isn't enough evidence yet to rely on Claude "
+    "for screening.",
     NOT_SUITABLE: "Claude's decisions on these records don't match our experts well enough to use.",
-    CANNOT_JUDGE: "There isn't enough labelled data to judge yet.",
+    CANNOT_JUDGE: "There isn't enough to judge from yet.",
 }
 
 
@@ -64,55 +85,76 @@ def pct(x: float, digits: int = 0) -> str:
     return f"{x * 100:.{digits}f}%"
 
 
+def pct_bar(x: float) -> str:
+    """A bar or target, with decimals only when it needs them: 95%, 97.5%."""
+    for digits in (0, 1, 2):
+        if abs(round(x * 100, digits) - x * 100) < 1e-9:
+            return pct(x, digits)
+    return pct(x, 2)
+
+
 def pct_against(x: float, bar: float) -> tuple[str, str]:
     """Format a value and the bar it is compared with, adding decimals until the two
     look different, so "95% is below your 95% target" can't happen."""
     for digits in (0, 1, 2):
         a, b = pct(x, digits), pct(bar, digits)
         if a != b or x == bar:
-            return a, b
+            return a, pct_bar(bar) if digits == 0 else b
     return pct(x, 2), pct(bar, 2)
 
 
+def _digits_near(e: Estimate, bar: float | None) -> int:
+    """One decimal when the low end is within a point of the bar, so a rounded
+    "95–100%" never sits beside "below the 95% needed"."""
+    return 1 if bar is not None and abs(e.low - bar) < 0.01 else 0
+
+
 def estimate_text(e: Estimate, digits: int = 0) -> str:
-    """``"75% (95% CI 50–90%)"``."""
+    """``"75% (95% CI 51–90%)"``."""
     if e.total == 0:
         return "n/a (nothing to measure)"
     low = pct(e.low, digits).removesuffix("%")
     return f"{pct(e.value, digits)} (95% CI {low}–{pct(e.high, digits)})"
 
 
-def kappa_words(k: float) -> str:
-    """The usual plain-language bands for Cohen's kappa (Landis and Koch, 1977)."""
-    if k is None or math.isnan(k):
-        return "can't be measured"
-    if k < 0:
-        return "worse than chance"
-    for limit, words in ((0.2, "slight"), (0.4, "fair"), (0.6, "moderate"), (0.8, "substantial")):
-        if k <= limit:
-            return words
-    return "almost perfect"
+def kept_text(e: Estimate, bar: float | None = None) -> str:
+    """``"12 of 16 of your team's includes (75%; 95% CI 51–90%)"``; "all 16" when none was lost."""
+    d = _digits_near(e, bar)
+    count = f"all {e.total}" if e.successes == e.total else f"{e.successes} of {e.total}"
+    low = pct(e.low, d).removesuffix("%")
+    return f"{count} of your team's includes ({pct(e.value, d)}; 95% CI {low}–{pct(e.high, d)})"
 
 
 # ---------------------------------------------------------------- sample size
 
 
-def positives_needed(target: float) -> int:
-    """The fewest includes that could show recall of at least ``target`` with 95%
-    confidence, which happens only if none of them is missed.
+def positives_needed(target: float, misses: int = 0) -> int:
+    """The fewest includes that could show recall of at least ``target`` (the Wilson
+    low end) when Claude misses ``misses`` of them.
 
-    With every one of n includes found, the low end of the Wilson interval is
-    n / (n + 1.96²), so 95% needs n ≥ 73.
+    With none missed the low end is n / (n + 1.96²), so 95% needs n ≥ 19 × 1.96² = 73.
     """
     if not 0 < target < 1:
         raise ValueError("target must be between 0 and 1")
-    n = 1
-    while wilson_interval(n, n)[0] < target:
+    if misses < 0:
+        raise ValueError("misses must be 0 or more")
+    n = max(misses + 1, math.floor(target * Z_95**2 / (1 - target)))  # the no-miss bound, from below
+    while wilson_interval(n - misses, n)[0] < target:
         n += 1
     return n
 
 
-# ---------------------------------------------------------------- the decision
+def best_low_end(positives: int, target: float) -> tuple[float, int]:
+    """For a set with ``positives`` includes: the highest low end it could show (none
+    missed), and how many misses it could absorb while still reaching ``target``
+    (-1 if it can't reach it at all)."""
+    if positives <= 0:
+        return math.nan, -1
+    best = wilson_interval(positives, positives)[0]
+    k = -1
+    while k + 1 < positives and wilson_interval(positives - (k + 1), positives)[0] >= target:
+        k += 1
+    return best, k
 
 
 def split_caveat(split: str) -> str:
@@ -120,22 +162,29 @@ def split_caveat(split: str) -> str:
     if split == "all":
         return (
             "This run mixes the dev split, used for tuning the prompt, with the test split, so it is "
-            "not a clean test. Run the test split on its own, once, when the prompt is final, for the "
-            "result that counts."
+            "not a clean test. Score the test split on its own, once, when the prompt is final."
         )
     return (
-        f"This is the {split} split. It is for tuning the prompt, so it is not the final score. Run "
-        "the test split once, when the prompt is final, for the result that counts."
+        f"This is the {split} split. It is for tuning the prompt, so it is not the final score. Score "
+        "the test split once, when the prompt is final."
     )
+
+
+# ---------------------------------------------------------------- inputs
 
 
 @dataclass(frozen=True)
 class Policy:
-    """The bars each way of working must clear. Change them to suit your review."""
+    """The bars each way of working must clear. Change them to suit your review.
+
+    ``second_screener_recall`` is a placeholder for what one human screener achieves.
+    Set it to your own screeners' recall if you know it.
+    """
 
     recall_target: float = 0.95
     second_screener_recall: float = 0.80
-    first_pass_min_kappa: float = 0.20
+    min_screen_out: float = 0.50
+    max_unanswered: float = 0.05
     min_positives: int = 30
 
     def __post_init__(self) -> None:
@@ -143,29 +192,90 @@ class Policy:
             raise ValueError("recall target must be between 0 and 1 (for example 0.95)")
         if not 0 < self.second_screener_recall <= self.recall_target:
             raise ValueError("second-screener recall must be above 0 and no higher than the recall target")
+        if not 0 <= self.min_screen_out < 1 or not 0 <= self.max_unanswered < 1:
+            raise ValueError("min_screen_out and max_unanswered must be between 0 and 1")
+
+    def bar(self, way: str) -> float:
+        return self.second_screener_recall if way == SECOND else self.recall_target
+
+
+@dataclass(frozen=True)
+class Option:
+    """One way of working, measured on a run.
+
+    ``recall``: your team's includes that stay in play. ``ruled_out``: records Claude
+    rules out (dropped unread; for a second screener, the records its vote rules out).
+    ``negatives_ruled_out`` of ``negatives``: the same, among your team's excludes.
+    ``to_person``: records a person reads because Claude was unsure or gave no answer.
+    """
+
+    way: str
+    recall: Estimate
+    ruled_out: int
+    total: int
+    negatives_ruled_out: int
+    negatives: int
+    to_person: int = 0
+
+    @property
+    def kept(self) -> int:
+        return self.total - self.ruled_out
+
+    @property
+    def screen_out(self) -> float:
+        return self.negatives_ruled_out / self.negatives if self.negatives else math.nan
+
+    @property
+    def saving(self) -> float:
+        return self.ruled_out / self.total if self.total else math.nan
+
+    def reading_text(self) -> str:
+        n = f"{self.total:,}"
+        if self.way == SOLE:
+            direct = self.kept - self.to_person
+            return (
+                f"Claude rules out {self.ruled_out:,} of {n} ({pct(self.saving)}). "
+                f"Of the {self.kept:,} kept, "
+                f"{direct:,} go straight to full text and {self.to_person:,} to a person"
+            )
+        if self.way == CAUTIOUS:
+            return (
+                f"Claude rules out {self.ruled_out:,} of {n} ({pct(self.saving)}). "
+                f"A person screens the other {self.kept:,}"
+            )
+        return f"One person screens all {n}, instead of two. Claude also sends {self.kept:,} forward"
 
 
 @dataclass(frozen=True)
 class Evidence:
-    """What the verdict is decided on.
-
-    ``recall`` is measured with ``unsure`` (and any unanswered record) sent to a person,
-    as it would be in real use. ``recall_alone`` counts those as excludes.
-    """
-
-    recall: Estimate
-    recall_alone: Estimate
-    kappa_low: float
-    workload_reduction: float
+    options: tuple[Option, ...]  # one per entry in WAYS, in that order
+    recall_alone: Estimate  # Claude's include/exclude only, unsure and unanswered dropped
+    unanswered: int
+    unanswered_positives: int
+    total: int
     split: str
+    test_positives: int | None = None  # includes in this file's test split, when known
+    limited: bool = False  # the run scored a sample (``limit``), not the whole split
+
+    def option(self, way: str) -> Option:
+        return next(o for o in self.options if o.way == way)
+
+    @property
+    def positives(self) -> int:
+        return self.options[0].recall.total if self.options else 0
+
+
+# ---------------------------------------------------------------- the decision
 
 
 @dataclass(frozen=True)
 class Check:
-    mode: str
+    way: str
+    reading: str
+    kept: str
     bar: str
-    measured: str
     passed: bool
+    promising: bool  # clears the bar on the headline figure, though not on the low end
 
 
 @dataclass(frozen=True)
@@ -186,47 +296,55 @@ class Verdict:
         return bool(self.provisional)
 
 
-def _passes(value: float, bar: float) -> bool:
+def _at_least(value: float, bar: float) -> bool:
     return not math.isnan(value) and value >= bar
 
 
-def mode_checks(ev: Evidence, policy: Policy) -> tuple[Check, ...]:
-    low = ev.recall.low
-    k_text = "n/a" if math.isnan(ev.kappa_low) else f"{ev.kappa_low:.2f}"
-    return (
-        Check(
-            SOLE,
-            f"Low end of recall at least {pct(policy.recall_target)} (your target)",
-            f"low end {pct(low, 1)}",
-            _passes(low, policy.recall_target),
-        ),
-        Check(
-            SECOND,
-            f"Low end of recall at least {pct(policy.second_screener_recall)}",
-            f"low end {pct(low, 1)}",
-            _passes(low, policy.second_screener_recall),
-        ),
-        Check(
-            FIRST_PASS,
-            f"Agreement clearly better than chance: low end of kappa above {policy.first_pass_min_kappa:.2f}",
-            f"low end {k_text}",
-            not math.isnan(ev.kappa_low) and ev.kappa_low > policy.first_pass_min_kappa,
-        ),
+def check(option: Option, policy: Policy) -> Check:
+    bar = policy.bar(option.way)
+    screens = _at_least(option.screen_out, policy.min_screen_out)
+    r = option.recall
+    d = _digits_near(r, bar)
+    if option.way == SECOND:
+        bar_text = (
+            f"Low end of recall at least {pct_bar(bar)} (a stand-in for one human screener; set your own)"
+        )
+        kept = f"Claude on its own kept {r.successes} of {r.total} includes: {estimate_text(r, d)}"
+    else:
+        bar_text = f"Low end of recall at least {pct_bar(bar)} (your target)"
+        kept = f"{r.successes} of {r.total} includes kept: {estimate_text(r, d)}"
+    bar_text += (
+        f", and Claude rules out at least {pct_bar(policy.min_screen_out)} of the records your team excluded"
+    )
+    kept += f". It rules out {pct(option.screen_out)} of your team's excludes"
+    return Check(
+        way=option.way,
+        reading=option.reading_text(),
+        kept=kept,
+        bar=bar_text,
+        passed=screens and _at_least(r.low, bar),
+        promising=screens and _at_least(r.value, bar) and not _at_least(r.low, bar),
     )
 
 
 def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
-    """Pick the most trusting way of working whose bar the evidence clears."""
+    """Pick the most trusting way of working whose bars the evidence clears."""
     policy = policy or Policy()
     provisional = []
     if ev.split != "test":
         provisional.append(split_caveat(ev.split))
-    positives = ev.recall.total
+    if ev.limited:
+        provisional.append(
+            f"This run scored a sample of {ev.total:,} records, not the whole split. Score the whole test "
+            "split for the result that counts."
+        )
+    positives = ev.positives
     if 0 < positives < policy.min_positives:
         provisional.append(
             f"Only {positives} records your team included were scored. That is too few to pin recall "
-            f"down: showing {pct(policy.recall_target)} recall with confidence takes at least "
-            f"{positives_needed(policy.recall_target)} includes, with none missed."
+            f"down: showing {pct_bar(policy.recall_target)} recall takes at least "
+            f"{positives_needed(policy.recall_target)} includes with none missed "
+            f"({positives_needed(policy.recall_target, 1)} if one is missed)."
         )
 
     if positives == 0:
@@ -239,46 +357,159 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
             (),
             tuple(provisional),
         )
+    share = ev.unanswered / ev.total if ev.total else 0
+    share_pos = ev.unanswered_positives / positives
+    if share > policy.max_unanswered or share_pos > policy.max_unanswered:
+        which = (
+            f"{ev.unanswered_positives:,} of the {positives:,} records your team included ({pct(share_pos)})"
+            if share_pos > policy.max_unanswered
+            else f"{ev.unanswered:,} of {ev.total:,} records ({pct(share)})"
+        )
+        return Verdict(
+            CANNOT_JUDGE,
+            f"Can't judge: {which} got no answer from Claude. Find out why (see “Records without an "
+            "answer”) and send them again before judging.",
+            ONE_LINE[CANNOT_JUDGE],
+            (),
+            (),
+            tuple(provisional),
+        )
 
-    checks = mode_checks(ev, policy)
-    passed = {c.mode for c in checks if c.passed}
-    mode = next((m for m in (SOLE, SECOND, FIRST_PASS) if m in passed), NOT_SUITABLE)
+    checks = tuple(check(ev.option(w), policy) for w in WAYS)
+    by_way = {c.way: c for c in checks}
+    passed = [w for w in WAYS if by_way[w].passed]
+    promising = [w for w in WAYS if by_way[w].promising]
 
-    r = estimate_text(ev.recall)
-    low, target = pct_against(ev.recall.low, policy.recall_target)
-    low2, second = pct_against(ev.recall.low, policy.second_screener_recall)
-    if mode == SOLE:
-        headline = (
-            "Suitable as the sole screener, with a person checking only the records Claude marks unsure. "
-            f"Recall {r} has its low end, {low}, at or above your {target} target."
-        )
-    elif mode == SECOND:
-        headline = (
-            "Suitable as a second screener alongside one person, or as a first-pass filter with a person "
-            f"checking its excludes. Not suitable as the sole screener: recall {r} has a low end of {low}, "
-            f"below your {target} target."
-        )
-    elif mode == FIRST_PASS:
-        headline = (
-            "Suitable only as a first-pass filter, with a person checking every record Claude excludes. "
-            f"Not suitable as the sole screener or as a second screener: recall was {r}, and its low end, "
-            f"{low2}, is below the {second} a second screener needs"
-            + (f" and your {target} target." if policy.recall_target > policy.second_screener_recall else ".")
-        )
+    if passed:
+        mode = passed[0]
+        headline = _passed_headline(ev, policy, mode)
+    elif promising:
+        mode = NOT_YET
+        headline = _promising_headline(ev, policy, promising[0])
     else:
-        headline = (
-            f"Not suitable for screening these records. Recall was {r}, and agreement with your team "
-            "was not clearly better than chance."
+        mode = NOT_SUITABLE
+        headline = _failed_headline(ev, policy)
+
+    if ev.split != "test" and CAUTIOUS in (mode, *promising[:1]):
+        provisional.append(
+            "The cautious filter relies on Claude's confidence meaning something. Its rule (drop only "
+            "excludes at confidence 5) was chosen by looking at dev-split results, so on a dev split it "
+            "is not independent evidence. The confidence table below shows how often each level was wrong."
         )
 
     notes = []
-    if ev.recall_alone.total and ev.recall_alone.successes != ev.recall.successes:
+    sole = ev.option(SOLE)
+    if ev.recall_alone.total and ev.recall_alone.successes != sole.recall.successes:
         notes.append(
-            f"Without a person checking the records Claude marks unsure, recall would be "
-            f"{estimate_text(ev.recall_alone)}."
+            "If nobody checked the records Claude marks unsure or doesn't answer, it would have kept "
+            f"{kept_text(ev.recall_alone)}."
         )
-    if mode == SOLE and ev.workload_reduction < 0.10:
+    if ev.unanswered_positives:
         notes.append(
-            f"It would cut the reading by only {pct(ev.workload_reduction)}, so it saves little work."
+            f"{ev.unanswered_positives} of the includes counted as kept got no answer from Claude: they are "
+            "counted as kept only because a person would read them."
         )
     return Verdict(mode, headline, ONE_LINE[mode], checks, tuple(notes), tuple(provisional))
+
+
+def _settle(ev: Evidence, policy: Policy) -> str:
+    """What it would take to settle a "not yet shown" verdict, given the data available."""
+    target = policy.recall_target
+    need0, need1 = positives_needed(target), positives_needed(target, 1)
+    general = (
+        f"Showing {pct_bar(target)} takes at least {need0} includes with none missed "
+        f"({need1} if one is missed)."
+    )
+    if ev.split == "test" or ev.test_positives is None:
+        return f"{general} This needs a larger set of labelled records."
+    tp = ev.test_positives
+    best, misses = best_low_end(tp, target)
+    if misses < 0:
+        return (
+            f"{general} This file's test split has only {tp} includes, so even with none missed it "
+            "could show "
+            f"at most {pct(best)}: this data alone can't settle it."
+        )
+    allowed = "none" if misses == 0 else f"at most {misses}"
+    return (
+        f"This file's test split has {tp} includes: enough to show {pct_bar(target)} "
+        f"if Claude misses {allowed}."
+    )
+
+
+def _passed_headline(ev: Evidence, policy: Policy, way: str) -> str:
+    o = ev.option(way)
+    low, bar = pct_against(o.recall.low, policy.bar(way))
+    kept = kept_text(o.recall, policy.bar(way))
+    if way == SOLE:
+        head = (
+            "Suitable as the sole screener. Claude's decisions stand, and a person reads only the "
+            f"{o.to_person:,} records it marks unsure or doesn't answer"
+        )
+        tail = f"Claude rules out {pct(o.saving)} of records unread."
+    elif way == CAUTIOUS:
+        head = (
+            "Suitable as a cautious filter. Claude drops only the records it excludes with full confidence, "
+            "and a person screens the rest"
+        )
+        tail = (
+            f"That spares a person {pct(o.saving)} of the reading. Not suitable as the sole screener: "
+            f"with all its excludes dropped, it kept {kept_text(ev.option(SOLE).recall)}."
+        )
+    else:
+        head = (
+            "Suitable as a second screener alongside one person, with a record going forward if either says "
+            "include"
+        )
+        tail = (
+            f"Not suitable for dropping records unread: no way of doing that showed your "
+            f"{pct_bar(policy.recall_target)} target."
+        )
+    target = "your target" if way != SECOND else "the second-screener bar"
+    return f"{head}. This kept {kept}; even the low end, {low}, meets {target} of {bar}. {tail}"
+
+
+def _promising_headline(ev: Evidence, policy: Policy, way: str) -> str:
+    o = ev.option(way)
+    bar_value = policy.bar(way)
+    low, bar = pct_against(o.recall.low, bar_value)
+    role = {SOLE: "the sole screener", CAUTIOUS: "a cautious filter", SECOND: "a second screener"}[way]
+    gain = (
+        "would have replaced a second human screener"
+        if way == SECOND
+        else f"would have spared a person {pct(o.saving)} of the reading"
+    )
+    r = o.recall
+    count = (
+        f"all {r.total} of your team's"
+        if r.successes == r.total
+        else f"{r.successes} of your team's {r.total}"
+    )
+    return (
+        f"Not yet shown. Closest: as {role}, Claude kept {count} includes "
+        f"and {gain}. But {o.recall.total} includes are too few to be sure: the true figure could be as low "
+        f"as {low}, and {'you asked for' if way != SECOND else 'the bar is'} {bar}. {_settle(ev, policy)}"
+    )
+
+
+def _failed_headline(ev: Evidence, policy: Policy) -> str:
+    sole, cautious = ev.option(SOLE), ev.option(CAUTIOUS)
+    if not _at_least(sole.screen_out, policy.min_screen_out):
+        return (
+            f"Not suitable for screening these records. Claude rules out only {pct(sole.screen_out)} of the "
+            "records your team excluded, so it saves little reading and sends most of them on to full text."
+        )
+    if not _at_least(cautious.screen_out, policy.min_screen_out):
+        careful = (
+            f"and it is fully confident about too few of its excludes ({pct(cautious.screen_out)} of your "
+            "team's excludes) for a cautious filter to save reading"
+        )
+    else:
+        careful = (
+            f"and even dropping only the excludes it is fully confident about kept just "
+            f"{kept_text(cautious.recall)}"
+        )
+    return (
+        f"Not suitable for screening these records. With all its excludes dropped, Claude kept "
+        f"{kept_text(sole.recall)}, {careful}. Your target is {pct_bar(policy.recall_target)}."
+    )

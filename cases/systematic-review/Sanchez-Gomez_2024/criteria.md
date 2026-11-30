@@ -11,10 +11,13 @@ Include a record only if **all** of these hold:
 1. It is an empirical study (descriptive, experimental, quasi-experimental, ex post facto, or instrumental).
 2. It assesses narrative skills in children or adolescents.
 3. It is not a case study.
-4. It was published between 2010 and 2023.
-5. It is written in English or Spanish.
+4. It is written in English or Spanish.
 
 At this stage, do **not** exclude a study because it lacks participants with intellectual disability, assesses written rather than oral narratives, or lacks statistics. Those were later filters.
+
+## Left out of the screener's criteria
+
+The paper's 2010–2023 publication window. The screener sees only the title and abstract, not the year, and 3 of the records the reviewers kept at this stage were published before 2010, so the window was evidently applied elsewhere, not at abstract screening.
 
 ## Source wording (verbatim, Section 2.2 Selection and Inclusion Criteria)
 

@@ -20,8 +20,12 @@ def stratified_split(
     items: Sequence[Item], dev_fraction: float = 0.3, seed: str = "fieldcheck"
 ) -> tuple[list[Item], list[Item]]:
     """Split each label group separately so dev and test keep the same
-    inclusion rate. Membership depends only on (seed, id), so adding rows to
-    the CSV does not reshuffle existing items between dev and test."""
+    inclusion rate. The same file and seed always give the same split.
+
+    Adding or removing rows can move existing items between dev and test, because
+    each group is cut at a share of its size. Freeze the items file before tuning
+    on dev; to add records later, put them in a new file and score them as a test set.
+    """
     if not 0 < dev_fraction < 1:
         raise ValueError("dev_fraction must be between 0 and 1")
     dev: list[Item] = []

@@ -25,15 +25,21 @@ from markupsafe import Markup, escape
 
 from fieldcheck import __version__
 from fieldcheck.assess import (
+    CAUTIOUS_CONFIDENCE,
+    ConfidenceRow,
     DisagreementGroup,
+    FinalIncludes,
     HumanBaseline,
     Prediction,
     Scenario,
     ThresholdRow,
+    best_wss95,
     disagreements,
+    evidence,
+    exclude_calibration,
     fallback_answers,
+    final_includes,
     human_baseline,
-    lightest_threshold,
     score_scenario,
     split_title,
     threshold_rows,
@@ -41,19 +47,22 @@ from fieldcheck.assess import (
     wss95,
 )
 from fieldcheck.config import RunConfig
-from fieldcheck.items import load_items
+from fieldcheck.items import load_items, normalise_label
 from fieldcheck.metrics import POSITIVE, Estimate
 from fieldcheck.pricing import PRICES_SOURCE
+from fieldcheck.splits import stratified_split
 from fieldcheck.verdict import (
+    CAUTIOUS,
     MODE_DESCRIPTIONS,
     MODE_LABELS,
+    SOLE,
     Evidence,
     Policy,
     Verdict,
     decide,
     estimate_text,
-    kappa_words,
     pct,
+    pct_bar,
     positives_needed,
 )
 
@@ -92,8 +101,11 @@ class ReportData:
     routed: Scenario
     alone: Scenario
     wss: float
+    best_wss: float
     sweep: list[ThresholdRow]
-    lightest: ThresholdRow | None
+    calibration: list[ConfidenceRow]
+    finals: FinalIncludes | None
+    evidence: Evidence
     baseline: HumanBaseline | None
     verdict: Verdict
     groups: list[DisagreementGroup]
@@ -107,6 +119,8 @@ class ReportData:
     file_items: int | None
     notes: list[str] = field(default_factory=list)
     generated: str = ""
+    redacted: bool = False
+    test_positives: int | None = None
 
     @property
     def positives(self) -> int:
@@ -203,6 +217,13 @@ def limitations(
     )
     out.append(
         Limitation(
+            "A person's check is counted as perfect",
+            "Records Claude marks unsure, or doesn't answer, count as kept because a person reads them. "
+            "That assumes the person gets those hard records right. In practice some will be missed.",
+        )
+    )
+    out.append(
+        Limitation(
             "Your labels are not perfect either",
             "The comparison treats your team's labels as correct. Some disagreements will be mistakes "
             "or judgement calls in the labels, not errors by Claude, so read the disagreements in "
@@ -217,7 +238,11 @@ def limitations(
         "Full-text screening: this is the title and abstract stage only.",
     ]
     if not has_baseline:
-        untested.append("How often two of your own screeners disagree: there are no second-rater labels.")
+        untested.append(
+            "How often two of your own screeners disagree, and whether Claude misses the same studies "
+            "your screeners do: there are no second-rater labels. A second screener only helps by "
+            "catching different studies."
+        )
     out.append(Limitation("What wasn't tested", "This run says nothing about:", points=tuple(untested)))
     return out
 
@@ -225,8 +250,8 @@ def limitations(
 def recall_strip_svg(rows: list[tuple[str, Estimate]], policy: Policy) -> Markup:
     """A small chart: each recall estimate as a point with its 95% interval, on a 0–100%
     scale, against the recall target and the second-screener bar."""
-    width, left, right = 700, 150, 600
-    top, row_h = 34, 38
+    width, left, right = 720, 175, 620
+    top, row_h = 48, 38
     height = top + row_h * len(rows) + 22
 
     def x(v: float) -> float:
@@ -245,18 +270,28 @@ def recall_strip_svg(rows: list[tuple[str, Estimate]], policy: Policy) -> Markup
         out.append(
             f'<text class="axis" x="{x(tick):.1f}" y="{height - 6}" text-anchor="middle">{pct(tick)}</text>'
         )
-    bars = [
-        (policy.second_screener_recall, f"Second screener {pct(policy.second_screener_recall)}", "end"),
-        (policy.recall_target, f"Your target {pct(policy.recall_target)}", "start"),
-    ]
-    for value, text, anchor in bars:
+    second, target = policy.second_screener_recall, policy.recall_target
+    if second == target:
+        bars = [(target, f"Your target {pct_bar(target)} (also the second-screener bar)", "end", top - 18)]
+    else:
+        close = target - second < 0.25  # labels would collide: put them on two lines
+        bars = [
+            (second, f"Second screener {pct_bar(second)}", "end", top - 32 if close else top - 18),
+            (
+                target,
+                f"Your target {pct_bar(target)}",
+                "start",
+                top - 18,
+            ),  # room to its right: x ≤ 620 of 720
+        ]
+    for value, text, anchor, y in bars:
         dx = -4 if anchor == "end" else 4
         out.append(
-            f'<line class="bar-line" x1="{x(value):.1f}" x2="{x(value):.1f}" y1="{top - 14}" '
+            f'<line class="bar-line" x1="{x(value):.1f}" x2="{x(value):.1f}" y1="{y + 4}" '
             f'y2="{height - 20}"/>'
         )
         out.append(
-            f'<text class="bar-label" x="{x(value) + dx:.1f}" y="{top - 18}" '
+            f'<text class="bar-label" x="{x(value) + dx:.1f}" y="{y}" '
             f'text-anchor="{anchor}">{escape(text)}</text>'
         )
     for n, (label, e) in enumerate(rows):
@@ -297,11 +332,13 @@ def build(
     run_path: str | Path,
     recall_target: float | None = None,
     second_screener_recall: float | None = None,
+    redact: bool = False,
 ) -> ReportData:
     """Read a run folder and compute everything the report shows.
 
     ``recall_target`` defaults to the run config's ``recall_target`` (normally 95%).
     ``second_screener_recall`` defaults to 80%, or to the recall target if that is lower.
+    ``redact`` leaves abstracts out, for a copy to share where the text isn't yours to share.
     """
     run_path = Path(run_path)
     files = {name: run_path / name for name in ("config.json", "summary.json", "predictions.csv")}
@@ -325,18 +362,28 @@ def build(
     notes: list[str] = []
     texts: dict[str, tuple[str, str]] = {}
     rater2: dict[str, str | None] = {}
+    final: dict[str, str | None] = {}
     file_items = None
+    test_positives = None
     if cfg.items.exists():
         if hashlib.sha256(cfg.items.read_bytes()).hexdigest() != meta.get("items_sha256"):
             notes.append(
-                "The items file has changed since this run. The record text shown below may not match "
-                "what Claude saw."
+                "The items file has changed since this run. The record text and any second-rater or "
+                "full-text labels shown below may not match what this run used."
             )
         loaded = load_items(cfg.items)
         file_items = len(loaded.items)
+        _, test = stratified_split(loaded.items, cfg.dev_fraction, cfg.split_seed)
+        test_positives = sum(1 for i in test if i.label == POSITIVE)
         for item in loaded.items:
-            texts[item.id] = split_title(item.text)
+            title, abstract = split_title(item.text)
+            if redact:
+                # Keep a title only when the record has one; otherwise the first line is record text.
+                has_title = item.text.lstrip().lower().startswith("title:")
+                title, abstract = (title if has_title else ""), ""
+            texts[item.id] = (title, abstract)
             rater2[item.id] = item.label_rater2
+            final[item.id] = normalise_label(item.meta.get("label_fulltext", "") or "")
     else:
         notes.append(
             f"The items file ({shorten_path(str(cfg.items))}) wasn't found, so record text isn't shown."
@@ -346,13 +393,7 @@ def build(
     alone = score_scenario(preds, route_to_human=False)
     sweep = threshold_rows(preds)
     baseline = human_baseline(preds, rater2)
-    evidence = Evidence(
-        recall=routed.recall,
-        recall_alone=alone.recall,
-        kappa_low=routed.kappa_ci[0],
-        workload_reduction=routed.workload_reduction.value,
-        split=cfg.split,
-    )
+    ev = evidence(preds, cfg.split, test_positives=test_positives, limited=cfg.limit is not None)
     no_answer = [p for p in preds if not p.answered]
     config_display = {k: shorten_path(v) if isinstance(v, str) else v for k, v in cfg.to_dict().items()}
     prompt_file = run_path / "prompt.txt"
@@ -367,10 +408,13 @@ def build(
         routed=routed,
         alone=alone,
         wss=wss95(preds),
+        best_wss=best_wss95(preds),
         sweep=sweep,
-        lightest=lightest_threshold(sweep, policy.recall_target),
+        calibration=exclude_calibration(preds),
+        finals=final_includes(preds, final),
+        evidence=ev,
         baseline=baseline,
-        verdict=decide(evidence, policy),
+        verdict=decide(ev, policy),
         groups=disagreements(preds),
         texts=texts,
         unanswered=unanswered(preds),
@@ -390,6 +434,8 @@ def build(
         file_items=file_items,
         notes=notes,
         generated=datetime.now().astimezone().isoformat(timespec="seconds"),
+        redacted=redact,
+        test_positives=test_positives,
     )
 
 
@@ -416,7 +462,7 @@ def _environment() -> Environment:
         pct=pct,
         est=estimate_text,
         kappa=lambda k: "n/a" if k is None or math.isnan(k) else f"{k:.2f}",
-        kappa_words=kappa_words,
+        pct_bar=pct_bar,
         money=_money,
     )
     return env
@@ -424,8 +470,14 @@ def _environment() -> Environment:
 
 def render(data: ReportData) -> str:
     template = _environment().get_template("report.html.j2")
+    ev = data.evidence
     strip = recall_strip_svg(
-        [("Unsure sent to a person", data.routed.recall), ("Claude alone", data.alone.recall)], data.policy
+        [
+            ("Sole or second screener", ev.option(SOLE).recall),
+            ("Cautious filter", ev.option(CAUTIOUS).recall),
+            ("Unsure not checked", ev.recall_alone),
+        ],
+        data.policy,
     )
     return template.render(
         d=data,
@@ -434,16 +486,18 @@ def render(data: ReportData) -> str:
         mode_descriptions=MODE_DESCRIPTIONS,
         status_words=STATUS_WORDS,
         examples_per_group=EXAMPLES_PER_GROUP,
+        cautious_threshold=0.5 - (CAUTIOUS_CONFIDENCE - 1) / 10,
         prices_source=PRICES_SOURCE,
         fieldcheck_version=__version__,
         POSITIVE=POSITIVE,
     )
 
 
-def write_report(run_path: str | Path, **bars) -> tuple[Path, ReportData]:
-    """Build the report and write it into the run folder. ``bars`` go to ``build``."""
-    data = build(run_path, **bars)
-    out = Path(run_path) / REPORT_NAME
+def write_report(run_path: str | Path, out: str | Path | None = None, **options) -> tuple[Path, ReportData]:
+    """Build the report and write it (by default into the run folder). ``options`` go to ``build``."""
+    data = build(run_path, **options)
+    out = Path(out) if out else Path(run_path) / REPORT_NAME
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(data), encoding="utf-8")
     return out, data
 

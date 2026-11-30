@@ -100,6 +100,8 @@ def load_items(path: str | Path, min_positives: int = 30) -> LoadResult:
                 items.append(Item(item_id, text, label, rater2, {c: row[c] or "" for c in extra}))
 
     counts = Counter(i.label for i in items)
+    if not items and not errors:
+        errors.append("the file has no items (only a header row)")
     if items and counts[POSITIVE] < min_positives:
         warnings.append(
             f"only {counts[POSITIVE]} 'include' items: recall estimates will have wide "

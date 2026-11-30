@@ -17,7 +17,7 @@ Portfolio goal: this maps directly to the Applied AI Architect (Beneficial Deplo
 | User | Needs | Touchpoint |
 |---|---|---|
 | **Researcher / program lead** (non-engineer) | A trustworthy answer in their own terms, not ML jargon | HTML report, one-page verdict |
-| **Research support / data person** | Runs it, adapts the prompt to their criteria, no infra | CLI + YAML config, or a notebook |
+| **Research support / data person** | Runs it, adapts the prompt to their criteria, no infra | CLI + YAML config (a notebook later) |
 | **Architect / partner engineer** | Reuses the template across partners, compares models and costs | Python package, eval templates |
 
 ## 4. Scope
@@ -95,7 +95,7 @@ Sampling parameters are no longer settable on current models, so stability is *m
 | Stability flip rate | Can they rely on reruns? | §6.4 |
 | Cost per 1,000 items, wall time | Budget reality for lean teams | From `usage` |
 
-Small-sample rule: if the scored split has fewer than ~30 positive items, the report says so in red and widens nothing silently. It also says how many includes it would take to show the recall target at all: with none missed, the Wilson low end is n / (n + 1.96²), so 95% needs at least 73. (Built in M3.)
+Small-sample rule: `validate` reports the best recall the test split could show. If the scored split has fewer than ~30 positive items, the report says so in red and widens nothing silently. It also says how many includes it would take to show the recall target at all: with none missed, the Wilson low end is n / (n + 1.96²), so 95% needs at least 73. (Built in M3.)
 
 ## 8. Failure analysis
 
@@ -110,14 +110,15 @@ Ground-truth errors get their own category. In screening datasets, some "Claude 
 
 Single HTML file, readable by a program lead in 3 minutes. Self-contained (no external requests), prints cleanly, light and dark. Built in M3: `fieldcheck report RUN_FOLDER`.
 
-1. **Verdict card:** for example, *"Suitable as a second screener alongside one human, or as a first-pass filter with human review of excludes. Not suitable as the sole screener: recall 93% (89–96%) is below your 95% target."*
-   Verdict logic (`verdict.py`, pure and tested) picks the most trusting mode whose bar the evidence clears, judged on the **low end** of recall's 95% Wilson interval, with `unsure` sent to a person:
-   - sole screener: low end ≥ the recall target (default 95%; `recall_target` in the config or `--recall-target`)
-   - second screener: low end ≥ 80% (`--second-screener-recall`; never above the target)
-   - first-pass filter with human review of excludes: Cohen's κ bootstrap low end > 0.20, i.e. clearly better than chance
-   - otherwise not suitable; with no includes scored, "can't judge yet"
+1. **Verdict card:** for example, *"Suitable as a cautious filter: Claude drops only the records it excludes with full confidence, and a person screens the rest. That spares 60% of the reading. Not suitable as the sole screener: with all its excludes dropped, recall was 93% (89–96%), below your 95% target."*
+   Verdict logic (`verdict.py`, pure and tested) weighs three ways of working, each on recall (the low end of its two-sided 95% Wilson interval, in effect 97.5% one-sided confidence) **and** how many of the team's excludes Claude rules out, and names the most trusting one that clears both bars:
+   - sole screener: Claude's decisions stand; a person reads unsure and unanswered records. Bar: the recall target (default 95%; `recall_target` in the config or `--recall-target`).
+   - cautious filter: Claude drops only excludes at confidence 5; a person screens the rest. Bar: the recall target. The confidence level is fixed in advance, not tuned on the scored records (though it was chosen after seeing the first dev run).
+   - second screener: Claude and one person screen everything; a record goes forward if either includes. Bar: 80% (`--second-screener-recall`), a placeholder for one human screener's recall; never above the target.
+   - every way of working must also have Claude rule out at least half of the team's excludes, so "keep nearly everything" (which would flood the full-text stage) never passes.
+   - if one clears its bar on the headline figure but not the low end: "not yet shown", with a sentence on whether this file's test split could settle it. Otherwise "not suitable". More than 5% of records or of includes unanswered, or no includes scored: "can't judge".
 
-   The verdict is marked provisional on a dev (or mixed) split and below 30 includes. The card shows a one-sentence version for the program lead, the recall interval against each bar, and a table of which bars passed. Results are shown both with `unsure` (and unanswered records) sent to a person and with Claude alone. A threshold suggestion from the confidence sweep is shown separately, labelled as tuned on the same data.
+   Kappa is reported but not used: it weighs a missed study and an extra read equally, and it falls with prevalence, so it can't be compared across reviews. The verdict is marked provisional on a dev (or mixed) split and below 30 includes. The card shows a one-sentence version for the program lead, recall intervals against each bar, and a table of each way of working with its reading load, recall and result. Results are also shown with `unsure` (and unanswered records) sent to a person and with Claude alone. When `label_rater2` exists, the report also measures "second rater OR Claude" recall directly, which is what a second screener gives.
 2. Headline metrics with CIs, compared to the human-human baseline (or a plain statement that there isn't one). Also unanswered outcomes (refused, truncated, invalid, errored), fallback-model answers, and cost per 1,000 items.
 3. Model comparison table (quality × cost).
 4. Failure taxonomy with examples. (M3 lists disagreements with real examples, missed includes first; the taxonomy comes in M4.)
@@ -155,10 +156,10 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
 
 ## 11. Architecture
 
-- Python ≥3.11, packaged with **uv** and a committed `uv.lock`; official `anthropic` SDK.
+- Python ≥3.12, packaged with **uv** and a committed `uv.lock`; official `anthropic` SDK.
 - Modules: `items` (load and validate), `splits`, `config`, `pricing`, `screening` (prompt and answer format), `runner` (preflight, batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `assess` (the report's statistics, pure), `verdict` (operating-mode logic, pure), `report` (Jinja → single HTML), later `analysis` (taxonomy).
 - Task types are plugins (`ScreeningTask`, later `CodingTask`, `ExtractionTask`) sharing the runner and report.
-- Entry points: `fieldcheck run config.yaml`, plus a worked example notebook.
+- Entry points: `fieldcheck validate`, `fieldcheck run config.yaml`, `fieldcheck report RUN_FOLDER`; a worked example notebook later.
 - Tests: metrics checked against hand-computed fixtures; runner tested with a recorded or fake client, so CI makes no live calls.
 - Every run writes `runs/<timestamp>/` with config, raw responses, predictions.csv and report.html, so it can be reproduced and audited.
 
@@ -199,6 +200,8 @@ The last line of M6 matters most for the application: one real researcher using 
 4. **Visibility:** private until M3 (report v1 works end to end), then public. The commit history stays, so the build process is visible.
 
 ## 16. Open questions
+
+- What should the second-screener bar be? 80% is a placeholder. Published estimates of how many relevant studies a single human screener misses should set the default, and the dual-label baseline (M5) measures "human OR Claude" recall directly.
 
 - Which post-cutoff global-health review becomes the fresh set? It needs public title/abstract decisions, for example from a review that publishes its screening data on OSF.
 - Should the dual screeners be people who know systematic reviews (realistic baseline) or not (shows the spread)? Recommendation: people who do.

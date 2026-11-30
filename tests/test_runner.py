@@ -1,5 +1,6 @@
 import csv
 import json
+import math
 
 import anthropic
 import httpx2
@@ -260,3 +261,87 @@ class TestInterpret:
     )
     def test_failures(self, result, status):
         assert runner.interpret({"custom_id": "i1", "result": result}).status == status
+
+
+class TestM3Fixes:
+    def test_limited_all_split_draws_from_dev_and_test(self, case):
+        cfg = make_cfg(case, split="all", limit=20)
+        splits = {split for _, split in runner.select_items(cfg, runner.load_items(cfg.items).items)}
+        assert splits == {"dev", "test"}
+
+    def test_connection_errors_never_left_the_machine(self, case):
+        def respond(params):
+            if "Study 1 " in record_text(params):
+                return {"type": "errored", "error": {"type": "connection_error", "message": "offline"}}
+            return by_topic(params)
+
+        client = FakeClient(respond)
+        run, prepared = start(client, make_cfg(case))
+        summary = runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+        assert summary["what_left_this_machine"]["records_sent"] == 39
+
+    def test_dated_snapshot_is_not_a_fallback(self, case):
+        client = FakeClient(
+            lambda p: {"type": "succeeded", "message": message(answer(), model="claude-haiku-5-5-20261001")}
+        )
+        run, prepared = start(client, make_cfg(case, limit=3))
+        summary = runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+        assert summary["served_by_other_model"] == 0
+
+    def test_preflight_says_what_the_estimate_sends(self, case):
+        prepared = runner.prepare(make_cfg(case))
+        text = runner.describe_preflight(prepared, ENDPOINT)
+        assert "the text of 20 of the 40 records" in text and "not sent" in text
+
+
+class TestReviewFixes:
+    def test_line_separators_inside_answers_dont_break_the_log(self, case):
+        def respond(params):
+            return {"type": "succeeded", "message": message(answer(rationale="a\u2028b\u2029c"))}
+
+        client = FakeClient(respond)
+        run, prepared = start(client, make_cfg(case))
+        runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+        assert len(run.latest_results()) == 40
+
+    def test_cut_off_last_line_is_skipped(self, case):
+        client = FakeClient(by_topic)
+        run, prepared = start(client, make_cfg(case))
+        runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+        with open(run.path / "responses.jsonl", "a", encoding="utf-8") as fh:
+            fh.write('{"custom_id": "i00001", "resu')
+        assert len(run.all_results()) == 40
+
+    def test_resume_refuses_a_changed_prompt_or_endpoint(self, case):
+        client = FakeClient(by_topic)
+        run, _ = start(client, make_cfg(case))
+        with pytest.raises(ValueError, match="endpoint"):
+            runner.load_run(run.path, endpoint="https://elsewhere.test")
+        runner.load_run(run.path, endpoint=ENDPOINT)  # the same endpoint is fine
+        (run.path / "prompt.txt").write_text("something else", encoding="utf-8")
+        with pytest.raises(ValueError, match="prompt.txt has changed"):
+            runner.load_run(run.path)
+
+    def test_declining_on_resume_sends_nothing_new(self, case):
+        client = FakeClient(by_topic)
+        run, prepared = start(client, make_cfg(case))
+        asked = []
+        runner.execute(
+            client, run, prepared, echo=no_sleep, sleep=no_sleep, confirm=lambda n: asked.append(n)
+        )
+        assert asked == [40] and client.batches_created == []
+
+    def test_empty_split_is_refused_before_anything_is_sent(self, tmp_path):
+        (tmp_path / "items.csv").write_text("id,text,label\nA,one,include\nB,two,exclude\n", encoding="utf-8")
+        (tmp_path / "criteria.md").write_text(CRITERIA, encoding="utf-8")
+        cfg = RunConfig(name="t", items=tmp_path / "items.csv", criteria=tmp_path / "criteria.md")
+        with pytest.raises(ValueError, match="dev split .* has no items"):
+            runner.prepare(cfg)
+
+    def test_preflight_count_is_recorded(self, case):
+        prepared = runner.prepare(make_cfg(case))
+        run = runner.RunDir.create(prepared, ENDPOINT, preflight_records=20)
+        assert run.read_json("config.json")["preflight_records"] == 20
+
+    def test_undefined_numbers_are_null_in_json(self):
+        assert runner._r4(math.nan) is None and runner._r4(0.123456) == 0.1235

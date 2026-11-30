@@ -59,6 +59,17 @@ class TestParseAnswer:
         d.update(kw)
         return json.dumps(d)
 
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"decision": "include", "confidence": 5},  # missing required fields
+            {"rationale": "r", "criteria_failed": [], "decision": "include", "confidence": 5, "extra": True},
+        ],
+    )
+    def test_rejects_answers_outside_the_schema(self, payload):
+        with pytest.raises(ValueError, match="schema"):
+            parse_answer(json.dumps(payload))
+
     def test_reads_a_valid_answer(self):
         assert parse_answer(self.good()) == ScreeningAnswer("exclude", 5, ("1",), "Quote.")
 

@@ -129,7 +129,11 @@ def workload_reduction(c: Confusion) -> Estimate:
 
 
 def cohen_kappa(a: Sequence[str], b: Sequence[str]) -> float:
-    """Cohen's kappa for two raters over any set of categories."""
+    """Cohen's kappa for two raters over any set of categories.
+
+    Undefined (``nan``) when chance agreement is 1, i.e. both raters used one and the
+    same category for everything: there is no variation to agree about.
+    """
     _check_pair(a, b)
     n = len(a)
     if n == 0:
@@ -138,7 +142,7 @@ def cohen_kappa(a: Sequence[str], b: Sequence[str]) -> float:
     ca, cb = Counter(a), Counter(b)
     expected = sum(ca[k] * cb[k] for k in ca.keys() | cb.keys()) / (n * n)
     if expected == 1:
-        return 1.0 if observed == 1 else math.nan
+        return math.nan
     return (observed - expected) / (1 - expected)
 
 

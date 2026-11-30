@@ -30,4 +30,4 @@ Each `criteria.md` gives the criteria **as they applied at the title/abstract st
 
 - **Contamination:** these reviews and records are public and may be in the model's training data. M5 adds a review published after the model's training cutoff to measure this.
 - **Open-access filter:** SYNERGY+ keeps only open-access records with usable abstracts, so the counts are smaller than the reviews' own PRISMA numbers.
-- **One label per record:** the human labels are a consensus of two screeners, so there is no human-vs-human baseline until M5 adds dual screening.
+- **One label per record:** SYNERGY+ gives one final title/abstract decision per record. How it was reached differs by review (each `criteria.md` says where the paper tells): mostly a single screener in Butink_2023, and "kept if either of two screeners included it" in Filges_2018. There is no human-vs-human baseline until M5 adds dual screening.

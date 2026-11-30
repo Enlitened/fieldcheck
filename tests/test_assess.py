@@ -4,12 +4,16 @@ import pytest
 
 from fieldcheck.assess import (
     Prediction,
+    best_wss95,
     describe_threshold,
     disagreements,
+    evidence,
+    exclude_calibration,
     fallback_answers,
+    final_includes,
     human_baseline,
     is_fallback,
-    lightest_threshold,
+    options,
     score_scenario,
     split_title,
     threshold_rows,
@@ -116,47 +120,84 @@ class TestScenario:
         lo, hi = s.kappa_ci
         assert lo <= hi
 
-    def test_wss95_uses_answered_records_only(self):
-        answered = [p for p in MIXED if p.score is not None]
-        assert wss95(MIXED) == wss_at_recall([p.label for p in answered], [p.score for p in answered])
+    def test_wss95_reads_unanswered_records_first(self):
+        scores = [math.inf if p.score is None else p.score for p in MIXED]
+        assert wss95(MIXED) == wss_at_recall([p.label for p in MIXED], scores)
+
+
+class TestOptions:
+    def test_three_ways_of_working(self):
+        sole, cautious, second = options(MIXED)
+        # sole: a (include) and b (unsure) kept, c excluded. Ruled out: c, d. To a person: b, e, f.
+        assert (sole.recall.successes, sole.recall.total) == (2, 3)
+        assert (sole.ruled_out, sole.negatives_ruled_out, sole.negatives, sole.to_person) == (2, 1, 3, 3)
+        assert sole.kept == 4 and sole.saving == pytest.approx(2 / 6)
+        assert sole.screen_out == pytest.approx(1 / 3)  # of d, e, f only d is ruled out
+        # cautious drops only d (exclude at confidence 5); c (confidence 4) stays in play.
+        assert (cautious.recall.successes, cautious.ruled_out, cautious.negatives_ruled_out) == (3, 1, 1)
+        assert (second.recall.successes, second.ruled_out, second.to_person) == (2, 2, 0)
+
+    def test_evidence(self):
+        ev = evidence(MIXED, "dev", test_positives=7, limited=True)
+        assert ev.unanswered == 1 and ev.unanswered_positives == 0 and ev.total == 6 and ev.split == "dev"
+        assert (ev.recall_alone.successes, ev.recall_alone.total) == (1, 3)
+        assert ev.positives == 3 and ev.test_positives == 7 and ev.limited
+
+    def test_best_wss95(self):
+        # perfect order reads the 3 includes first: (6 - 3) / 6 - 0.05 = 0.45
+        assert best_wss95(MIXED) == pytest.approx(0.45)
 
 
 class TestThresholds:
     @pytest.mark.parametrize(
         "t, words",
         [
-            (1.0, "Claude's includes at confidence 5 or more"),
-            (0.9, "Claude's includes at confidence 4 or more"),
-            (0.6, "Claude's includes"),
             (0.5, "Claude's includes and unsures"),
             (0.4, "Includes and unsures, plus excludes at confidence 1 or less"),
             (0.1, "Includes and unsures, plus excludes at confidence 4 or less"),
-            (0.0, "Every answered record"),
+            (0.0, "Every record"),
         ],
     )
     def test_describe(self, t, words):
         assert describe_threshold(t) == words
 
-    def test_rows(self):
+    def test_rows_at_fixed_cut_points(self):
         rows = threshold_rows(MIXED)
-        # answered scores: a 1.0 (I), b 0.5 (I), e 0.5 (E), c 0.1 (I), d 0.0 (E)
-        assert [r.threshold for r in rows] == [1.0, 0.5, 0.1, 0.0]
-        assert [(r.recall.successes, r.recall.total) for r in rows] == [(1, 3), (2, 3), (3, 3), (3, 3)]
-        assert [r.read_count for r in rows] == [1, 3, 4, 5]
-        assert rows[2].read_fraction == pytest.approx(0.8)
-        assert rows[2].specificity == pytest.approx(0.5)
+        # scores: a 1.0 (I), b 0.5 (I), e 0.5 (E), c 0.1 (I), d 0.0 (E); f unanswered (E) is always kept
+        assert [r.threshold for r in rows] == [0.5, 0.4, 0.3, 0.2, 0.1, 0.0]
+        assert [r.recall.successes for r in rows] == [2, 2, 2, 2, 3, 3]
+        assert [r.kept for r in rows] == [4, 4, 4, 4, 5, 6]
+        assert [r.marks for r in rows] == ["sole screener", "", "", "", "cautious filter", ""]
+        assert rows[4].kept_fraction == pytest.approx(5 / 6)
+        assert rows[4].specificity.successes == 1  # of d, e, f only d is ruled out
 
-    def test_lightest_threshold(self):
-        rows = threshold_rows(MIXED)
-        assert lightest_threshold(rows, 0.95).threshold == 0.1
-        assert lightest_threshold(rows, 0.6).threshold == 0.5
+    def test_marked_rows_exist_even_without_those_scores(self):
+        preds = [pred("a", "include", "include", 5), pred("d", "exclude", "exclude", 5)]
+        assert [r.marks for r in threshold_rows(preds)].count("sole screener") == 1
+        assert [r.marks for r in threshold_rows(preds)].count("cautious filter") == 1
 
-    def test_reading_everything_is_not_a_suggestion(self):
-        preds = [pred("a", "include", "exclude", 5), pred("b", "exclude", "exclude", 5)]
-        assert lightest_threshold(threshold_rows(preds), 0.95) is None
+    def test_unanswered_include_counts_as_found(self):
+        preds = [pred("a", "include"), pred("b", "include", "exclude", 4), pred("c", "exclude", "exclude", 5)]
+        rows = threshold_rows(preds)
+        # a has no answer, so it is kept (and found) in every row
+        assert [(r.recall.successes, r.kept) for r in rows] == [(1, 1)] * 4 + [(2, 2), (2, 3)]
 
-    def test_no_answers(self):
-        assert threshold_rows([pred("f", "exclude")]) == []
+    def test_no_records(self):
+        assert threshold_rows([]) == []
+
+
+class TestCalibration:
+    def test_excludes_by_confidence(self):
+        rows = exclude_calibration(MIXED)
+        assert [r.confidence for r in rows] == [5, 4, 3, 2, 1]
+        assert [(r.excludes, r.missed) for r in rows] == [(1, 0), (1, 1), (0, 0), (0, 0), (0, 0)]
+
+    def test_final_includes(self):
+        finals = final_includes(MIXED, {"a": "include", "c": "include", "d": "exclude"})
+        # a kept by everyone; c (exclude at confidence 4) is lost by the sole screener,
+        # kept by the cautious filter
+        assert (finals.total, finals.kept_sole, finals.kept_cautious, finals.kept_alone) == (2, 1, 2, 1)
+        assert final_includes(MIXED, {}) is None
 
 
 class TestHumanBaseline:
@@ -174,6 +215,8 @@ class TestHumanBaseline:
         assert (b.rater2_specificity.successes, b.rater2_specificity.total) == (1, 2)
         claude = ["include", "include", "exclude", "exclude", "include"]
         assert b.claude_kappa == pytest.approx(cohen_kappa(truth, claude))
+        # either the second rater or Claude kept a, b, c: all three includes
+        assert (b.union_recall.successes, b.union_recall.total) == (3, 3)
 
 
 class TestDisagreements:
