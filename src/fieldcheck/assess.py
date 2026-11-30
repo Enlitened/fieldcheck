@@ -165,6 +165,8 @@ def evidence(
     test_positives: int | None = None,
     limited: bool = False,
     dev_overlap: int = 0,
+    has_baseline: bool = False,
+    test_reused: int = 0,
 ) -> Evidence:
     truth = [p.label for p in preds]
     alone = confusion(truth, [to_binary(p, route_to_human=False) for p in preds])
@@ -178,6 +180,8 @@ def evidence(
         test_positives=test_positives,
         limited=limited,
         dev_overlap=dev_overlap,
+        has_baseline=has_baseline,
+        test_reused=test_reused,
     )
 
 
@@ -186,12 +190,15 @@ def _reading_score(p: Prediction) -> float:
     return math.inf if p.score is None else p.score
 
 
-def wss95(preds: Sequence[Prediction]) -> float:
+def wss95(preds: Sequence[Prediction], ties: str = "random") -> float:
     """Work saved over sampling at 95% recall, reading records in Claude's order.
 
-    Records Claude didn't answer rank first: a person has to read them anyway.
+    Records Claude didn't answer rank first: a person has to read them anyway. Claude's
+    scores have few levels, so ``ties`` matters: "random" gives the expected value,
+    "worst" reads every irrelevant record in a tied group first.
     """
-    return wss_at_recall([p.label for p in preds], [_reading_score(p) for p in preds], target=0.95)
+    labels, scores = [p.label for p in preds], [_reading_score(p) for p in preds]
+    return wss_at_recall(labels, scores, target=0.95, ties=ties)
 
 
 def best_wss95(preds: Sequence[Prediction]) -> float:
@@ -282,9 +289,9 @@ def exclude_calibration(preds: Sequence[Prediction]) -> list[ConfidenceRow]:
 @dataclass(frozen=True)
 class FinalIncludes:
     total: int
-    kept_sole: int
-    kept_cautious: int
-    kept_alone: int
+    sole: Estimate  # kept with unsure records checked by a person
+    cautious: Estimate
+    alone: Estimate  # Claude's own includes
 
 
 def final_includes(preds: Sequence[Prediction], final: Mapping[str, str | None]) -> FinalIncludes | None:
@@ -294,12 +301,20 @@ def final_includes(preds: Sequence[Prediction], final: Mapping[str, str | None])
     finals = [p for p in preds if final.get(p.id) == POSITIVE]
     if not finals:
         return None
-    sole, cautious, _ = options(finals)
+    n = len(finals)
+    # counted directly over the final includes, whatever their abstract-stage label
     return FinalIncludes(
-        total=len(finals),
-        kept_sole=sole.recall.successes,
-        kept_cautious=cautious.recall.successes,
-        kept_alone=sum(1 for p in finals if p.decision == POSITIVE),
+        total=n,
+        sole=proportion(sum(1 for p in finals if p.decision != NEGATIVE), n),
+        cautious=proportion(
+            sum(
+                1
+                for p in finals
+                if not (p.decision == NEGATIVE and (p.confidence or 0) >= CAUTIOUS_CONFIDENCE)
+            ),
+            n,
+        ),
+        alone=proportion(sum(1 for p in finals if p.decision == POSITIVE), n),
     )
 
 

@@ -10,3 +10,6 @@ data/
 runs/
 *.sqlite
 .env
+
+# A report written with --out report.html from the README
+/report.html

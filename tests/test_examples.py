@@ -15,6 +15,8 @@ EXAMPLE = EXAMPLES / "filges-2018-dev-v1"
 # The verdict each committed real run gets. If a code change moves one, the published
 # results have changed: update the README's results section along with this table.
 EXPECTED = {
+    "butink-2023-test-v2": NOT_YET,
+    "mejean-2024-test-v2": NOT_YET,
     "filges-2018-dev-v1": NOT_YET,
     "filges-2018-dev-v2": NOT_YET,
     "filges-2018-test-v2": NOT_YET,
@@ -63,3 +65,11 @@ def test_results_table(capsys):
     assert out[0].startswith("| Review | Split | Model | Prompt |")
     assert out[2].startswith("| Filges_2018 | dev | Claude Haiku 5.5 | screening-v1 | 277 | 16 | 12/16 (75%")
     assert "| Not yet shown (provisional) | $0.02 |" in out[2]
+
+
+def test_published_table_matches_the_runs():
+    """Every row in examples/README.md's results table is what `fieldcheck table` prints now."""
+    published = (EXAMPLES / "README.md").read_text(encoding="utf-8")
+    rows = report.markdown_table([report.table_row(report.build(EXAMPLES / n)) for n in sorted(EXPECTED)])
+    for line in rows.splitlines()[2:]:
+        assert line in published, line

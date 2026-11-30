@@ -17,7 +17,7 @@ At this stage, do **not** exclude a study because it lacks participants with int
 
 ## Left out of the screener's criteria
 
-The paper's 2010–2023 publication window. The screener sees only the title and abstract, not the year, and 3 of the records the reviewers kept at this stage were published before 2010, so the window was evidently applied elsewhere, not at abstract screening.
+The paper's 2010–2023 publication window. The screener sees only the title and abstract, not the publication year, so it can't apply a date filter; that belongs in the search or in a metadata filter, not in abstract screening.
 
 ## Source wording (verbatim, Section 2.2 Selection and Inclusion Criteria)
 

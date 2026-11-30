@@ -255,16 +255,19 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
   </tbody>
 </table>
 </div>
-<p>Work saved at 95% recall (WSS@95): {{ d.wss|pct }}, out of a best possible {{ d.best_wss|pct }} on these records.
+<p>Work saved at 95% recall (WSS@95): {{ d.wss|pct }}, out of a best possible {{ d.best_wss|pct }} on these records
+  (worst case {{ d.wss_worst|pct }}).
   <span class="gloss">A standard benchmark figure, in hindsight only. If a person read the records in Claude's order,
   most likely include first, and stopped once 95% of your team's includes were found, this is the share of reading
-  saved, minus the 5% that reading in random order would save. In real use nobody knows when 95% has been reached.
-  Claude's scores have only a few levels, so one record can move this figure a lot.</span></p>
+  saved, minus the 5% that reading in random order would save. Claude's scores have only a few levels, so many
+  records tie; the figure reads each tied group in random order, and the worst case reads every irrelevant record in
+  a tie first. In real use nobody knows when 95% has been reached.</span></p>
 {% if d.finals %}
 <p><strong>Records in the final review:</strong> {{ d.finals.total }} of the scored records made it through full-text
-  screening into the final review. The sole screener kept {{ d.finals.kept_sole }} of them, the cautious filter
-  {{ d.finals.kept_cautious }}, and Claude's own includes alone {{ d.finals.kept_alone }}. Missing one of these
-  matters most: it would change what the review found.</p>
+  screening into the final review. Missing one of these matters most: it would change what the review found.
+  With unsure records checked by a person, {{ d.finals.sole.successes }} were kept ({{ d.finals.sole|est }});
+  the cautious filter kept {{ d.finals.cautious.successes }} ({{ d.finals.cautious|est }}); Claude's own includes
+  alone, {{ d.finals.alone.successes }} ({{ d.finals.alone|est }}).</p>
 {% endif %}
 
 <h3>The counts behind these figures</h3>
@@ -335,7 +338,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
   <tbody>
   {% for c in d.calibration %}
     <tr><td>{{ c.confidence }} of 5</td><td class="num">{{ c.excludes }}</td>
-      <td class="num">{{ c.missed }}{% if c.excludes %} ({{ c.miss_rate|est }}){% endif %}</td></tr>
+      <td class="num">{% if c.excludes %}{{ c.missed }} of {{ c.excludes }} ({{ c.miss_rate.value|pct }}; 95% CI {{ (c.miss_rate.low|pct)[:-1] }}–{{ c.miss_rate.high|pct }}){% else %}–{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -355,7 +358,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
 {% for p in g.items[:examples_per_group] %}
   {% set t = d.texts.get(p.id) %}
   <div class="item">
-    <div class="title">{{ t[0] if t and t[0] else ("(title not shown)" if d.redacted else "(no title)") }}</div>
+    <div class="title">{{ t[0] if t and t[0] else ("(title not available: download the records to see it)" if not d.texts else ("(title not shown)" if d.redacted else "(no title)")) }}</div>
     <div class="meta">Record {{ p.id }} · your team: {{ p.label }} · Claude: {{ p.decision }}, confidence {{ p.confidence }} of 5</div>
     {% if p.criteria_failed %}<p><strong>Criteria Claude said it fails:</strong> {{ p.criteria_failed|join("; ") }}</p>{% endif %}
     {% if not d.redacted %}<blockquote>{{ p.rationale }}</blockquote>{% endif %}
@@ -376,7 +379,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
   <tbody>{% for status, n in d.unanswered.most_common() %}<tr><td>{{ status_words.get(status, status) }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody>
 </table></div>
 <details><summary>Show the records</summary><ul>
-{% for p in d.unanswered_items %}<li>{{ p.id }} ({{ p.label }}): {{ p.status }}{% if p.detail %}: {{ p.detail }}{% endif %}</li>{% endfor %}
+{% for p in d.unanswered_items %}<li>{{ p.id }} ({{ p.label }}): {{ p.status }}{% if p.detail and not d.redacted %}: {{ p.detail }}{% endif %}</li>{% endfor %}
 </ul></details>
 {% if d.summary.retryable %}<p class="small">Some of these failed for a temporary reason. Send them again with
   <code>fieldcheck run --resume RUN_FOLDER</code>, then rebuild this report.</p>{% endif %}
@@ -436,7 +439,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
 <dl class="kv">
   <dt>Run folder</dt><dd><code>{{ d.run_name }}</code></dd>
   <dt>Started</dt><dd>{{ d.meta.created }}</dd>
-  <dt>Prompt version</dt><dd>{{ d.meta.prompt_version }}</dd>
+  <dt>Prompt version</dt><dd>{{ d.cfg.prompt_version }}</dd>
   <dt>Prompt hash (SHA-256)</dt><dd><code>{{ d.meta.prompt_sha256 }}</code></dd>
   <dt>Items file hash (SHA-256)</dt><dd><code>{{ d.meta.items_sha256 }}</code></dd>
   <dt>Versions</dt><dd>{% for k, val in d.meta.versions.items() %}{{ k }} {{ val }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
@@ -454,7 +457,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
 </details>
 
 <footer>Made by fieldcheck {{ fieldcheck_version }} on {{ d.generated }}. Rebuild with
-  <code>fieldcheck report {{ d.config_display.out_dir }}/{{ d.run_name }}</code>.</footer>
+  <code>fieldcheck report {{ d.run_display }}</code>.</footer>
 </main>
 <script>
 // Printing: open every collapsed section first, so the paper copy is complete.

@@ -57,8 +57,8 @@ MODE_DESCRIPTIONS = {
     "unsure or doesn't answer.",
     CAUTIOUS: "Claude drops only the records it excludes with full confidence (5 of 5). A person screens "
     "everything else.",
-    SECOND: "Claude and one person both screen every record. A record goes forward if either says include "
-    "(Claude's unsure records go forward too).",
+    SECOND: "Claude and one person both screen every record. A record goes forward unless both exclude it, "
+    "so Claude's includes, unsures and unanswered records all go forward.",
 }
 
 ONE_LINE = {
@@ -66,8 +66,8 @@ ONE_LINE = {
     "unsure about.",
     CAUTIOUS: "Claude can safely set aside the records it is certain are irrelevant, but a person must "
     "still screen everything else.",
-    SECOND: "Claude can stand in for one of two human screeners, as long as a record goes forward "
-    "whenever either of them says include.",
+    SECOND: "Claude could be tried as the second of two screeners, with a record going forward unless both "
+    "exclude it. Whether it catches the studies a person misses wasn't measured.",
     NOT_YET: "The early results are promising, but there isn't enough evidence yet to rely on Claude "
     "for screening.",
     NOT_SUITABLE: "Claude's decisions on these records don't match our experts well enough to use.",
@@ -104,9 +104,11 @@ def pct_against(x: float, bar: float) -> tuple[str, str]:
 
 
 def _digits_near(e: Estimate, bar: float | None) -> int:
-    """One decimal when the low end is within a point of the bar, so a rounded
-    "95–100%" never sits beside "below the 95% needed"."""
-    return 1 if bar is not None and abs(e.low - bar) < 0.01 else 0
+    """One decimal when the value or its low end is within a point of the bar, so a
+    rounded "95%" never sits beside "below the 95% needed"."""
+    if bar is None or e.total == 0:
+        return 0
+    return 1 if abs(e.low - bar) < 0.01 or abs(e.value - bar) < 0.01 else 0
 
 
 def estimate_text(e: Estimate, digits: int = 0) -> str:
@@ -257,6 +259,8 @@ class Evidence:
     test_positives: int | None = None  # includes in this file's test split, when known
     limited: bool = False  # the run scored a sample (``limit``), not the whole split
     dev_overlap: int = 0  # test records an earlier dev run already used
+    has_baseline: bool = False  # second-rater labels exist for the scored records
+    test_reused: int = 0  # test records an earlier test run already scored
 
     def option(self, way: str) -> Option:
         return next(o for o in self.options if o.way == way)
@@ -301,7 +305,8 @@ def _at_least(value: float, bar: float) -> bool:
     return not math.isnan(value) and value >= bar
 
 
-def check(option: Option, policy: Policy) -> Check:
+def check(option: Option, policy: Policy, alone: Estimate | None = None) -> Check:
+    """How one way of working did against its bars. ``alone``: Claude's own includes only."""
     bar = policy.bar(option.way)
     screens = _at_least(option.screen_out, policy.min_screen_out)
     r = option.recall
@@ -310,7 +315,11 @@ def check(option: Option, policy: Policy) -> Check:
         bar_text = (
             f"Low end of recall at least {pct_bar(bar)} (a stand-in for one human screener; set your own)"
         )
-        kept = f"Claude on its own kept {r.successes} of {r.total} includes: {estimate_text(r, d)}"
+        kept = (
+            f"Claude's includes and unsures kept {r.successes} of {r.total} includes: {estimate_text(r, d)}"
+        )
+        if alone is not None and alone.total:
+            kept += f". Its includes alone kept {alone.successes}: {estimate_text(alone)}"
     else:
         bar_text = f"Low end of recall at least {pct_bar(bar)} (your target)"
         kept = f"{r.successes} of {r.total} includes kept: {estimate_text(r, d)}"
@@ -344,6 +353,11 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
             f"{ev.dev_overlap:,} of the test records were already used in an earlier dev run of this review, "
             "so this is not a clean test."
         )
+    if ev.test_reused:
+        provisional.append(
+            f"{ev.test_reused:,} of the test records were already scored in an earlier test run of this "
+            "review, so this is a re-score, not a fresh test."
+        )
     positives = ev.positives
     if 0 < positives < policy.min_positives:
         provisional.append(
@@ -358,6 +372,16 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
             CANNOT_JUDGE,
             "Can't judge: none of the scored records were ones your team included, so there is no way "
             "to tell how many relevant studies Claude would miss.",
+            ONE_LINE[CANNOT_JUDGE],
+            (),
+            (),
+            tuple(provisional),
+        )
+    if ev.options[0].negatives == 0:
+        return Verdict(
+            CANNOT_JUDGE,
+            "Can't judge: none of the scored records were ones your team excluded, so there is no way "
+            "to tell how much reading Claude would save.",
             ONE_LINE[CANNOT_JUDGE],
             (),
             (),
@@ -381,7 +405,7 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
             tuple(provisional),
         )
 
-    checks = tuple(check(ev.option(w), policy) for w in WAYS)
+    checks = tuple(check(ev.option(w), policy, ev.recall_alone if w == SECOND else None) for w in WAYS)
     by_way = {c.way: c for c in checks}
     passed = [w for w in WAYS if by_way[w].passed]
     promising = [w for w in WAYS if by_way[w].promising]
@@ -396,7 +420,13 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
         mode = NOT_SUITABLE
         headline = _failed_headline(ev, policy)
 
-    if ev.split != "test" and CAUTIOUS in (mode, *promising[:1]):
+    if mode == SECOND and not ev.has_baseline:
+        provisional.append(
+            "A second screener only helps if Claude misses different studies from your human screener. "
+            "This data has no second person's labels, so that wasn't checked."
+        )
+    cautious_named = mode == CAUTIOUS or (mode == NOT_YET and promising[0] == CAUTIOUS)
+    if ev.split != "test" and cautious_named:
         provisional.append(
             "The cautious filter relies on Claude's confidence meaning something. Its rule (drop only "
             "excludes at confidence 5) was chosen by looking at dev-split results, so on a dev split it "
@@ -418,25 +448,23 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
     return Verdict(mode, headline, ONE_LINE[mode], checks, tuple(notes), tuple(provisional))
 
 
-def includes_needed(rate: float, bar: float, limit: int = 10_000_000) -> int | None:
-    """About how many includes it takes for the Wilson low end to reach ``bar`` if Claude
-    keeps the same share (``rate``) of them. ``None`` if the rate itself is below the bar."""
-    if rate < bar:
+Z_80 = 0.8416212335729143  # one-sided 80% power
+
+
+def includes_needed(rate: float, bar: float, power: float | None = 0.8) -> int | None:
+    """About how many includes a new test set needs for the Wilson low end to clear
+    ``bar``, if Claude's true recall is ``rate``. ``None`` if the rate isn't above the bar.
+
+    The low end equals ``bar`` when n = z² · bar(1 − bar) / (rate − bar)², so at exactly
+    that size the chance of clearing the bar is about even. With ``power`` (default 80%)
+    the size is raised so that a set that large clears it about that often.
+    """
+    if rate <= bar:
         return None
-
-    def enough(n: int) -> bool:
-        return wilson_interval(math.floor(rate * n + 1e-9), n)[0] >= bar
-
-    hi = 1
-    while not enough(hi):
-        hi *= 2
-        if hi > limit:
-            return None
-    lo = hi // 2 + 1 if hi > 1 else 1
-    while lo < hi:  # the low end rises with n at a fixed rate, so a binary search finds the first n
-        mid = (lo + hi) // 2
-        lo, hi = (lo, mid) if enough(mid) else (mid + 1, hi)
-    return lo
+    spread = Z_95 * math.sqrt(bar * (1 - bar))
+    if power is not None and rate < 1:
+        spread += Z_80 * math.sqrt(rate * (1 - rate))
+    return math.ceil((spread / (rate - bar)) ** 2 - 1e-9)
 
 
 def _settle(ev: Evidence, policy: Policy, way: str) -> str:
@@ -446,18 +474,20 @@ def _settle(ev: Evidence, policy: Policy, way: str) -> str:
     need = includes_needed(o.recall.value, bar)
     if need is None:
         return "More records won't settle it at the rate seen here."
-    rate = pct(o.recall.value)
-    general = f"At the rate seen here ({rate}), showing {pct_bar(bar)} would take about {need:,} includes."
+    if need > 5_000:
+        return (
+            f"The rate seen here ({pct(o.recall.value)}) is barely above the {pct_bar(bar)} bar, "
+            "so no realistic test set would settle it."
+        )
+    general = (
+        f"If Claude really keeps {pct(o.recall.value)}, a test set needs about {need:,} includes for a "
+        f"good (80%) chance of showing {pct_bar(bar)}."
+    )
     if ev.split == "test" or ev.test_positives is None:
         return f"{general} This needs a larger set of labelled records."
     if ev.test_positives >= need:
-        return (
-            f"{general} This file's test split has {ev.test_positives}: enough, if Claude does as well there."
-        )
-    return (
-        f"{general} This file's test split has only {ev.test_positives}, so this data alone is unlikely "
-        "to settle it."
-    )
+        return f"{general} This file's test split has {ev.test_positives}, so it could settle it."
+    return f"{general} This file's test split has only {ev.test_positives}, so this data can't settle it."
 
 
 def _passed_headline(ev: Evidence, policy: Policy, way: str) -> str:
@@ -481,15 +511,16 @@ def _passed_headline(ev: Evidence, policy: Policy, way: str) -> str:
         )
     else:
         head = (
-            "Suitable as a second screener alongside one person, with a record going forward if either says "
-            "include"
+            "Suitable to try as a second screener alongside one person, with a record going forward unless "
+            "both exclude it"
         )
         tail = (
-            f"Not suitable for dropping records unread: no way of doing that showed your "
-            f"{pct_bar(policy.recall_target)} target."
+            "Dropping records unread was not shown: no way of doing that reached your "
+            f"{pct_bar(policy.recall_target)} target at the low end of its interval."
         )
     target = "your target" if way != SECOND else "the second-screener bar"
-    return f"{head}. This kept {kept}; even the low end, {low}, meets {target} of {bar}. {tail}"
+    who = "Claude's includes and unsures" if way == SECOND else "Claude's decisions"
+    return f"{head}. {who} kept {kept}; even the low end, {low}, meets {target} of {bar}. {tail}"
 
 
 def _promising_headline(ev: Evidence, policy: Policy, way: str) -> str:
@@ -497,11 +528,8 @@ def _promising_headline(ev: Evidence, policy: Policy, way: str) -> str:
     bar_value = policy.bar(way)
     low, bar = pct_against(o.recall.low, bar_value)
     role = {SOLE: "the sole screener", CAUTIOUS: "a cautious filter", SECOND: "a second screener"}[way]
-    gain = (
-        "would have replaced a second human screener"
-        if way == SECOND
-        else f"would have spared a person {pct(o.saving)} of the reading"
-    )
+    gain = "" if way == SECOND else f" and would have spared a person {pct(o.saving)} of the reading"
+    who = "Claude's includes and unsures" if way == SECOND else "Claude"
     r = o.recall
     count = (
         f"all {r.total} of your team's"
@@ -509,8 +537,8 @@ def _promising_headline(ev: Evidence, policy: Policy, way: str) -> str:
         else f"{r.successes} of your team's {r.total}"
     )
     return (
-        f"Not yet shown. Closest: as {role}, Claude kept {count} includes "
-        f"and {gain}. But {o.recall.total} includes are too few to be sure: the true figure could be as low "
+        f"Not yet shown. Closest: as {role}, {who} kept {count} includes{gain}. "
+        f"But {o.recall.total} includes are too few to be sure: the true figure could be as low "
         f"as {low}, and {'you asked for' if way != SECOND else 'the bar is'} {bar}. "
         f"{_settle(ev, policy, way)}"
     )

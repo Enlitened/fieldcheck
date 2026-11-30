@@ -10,6 +10,21 @@ def write(tmp_path, content):
 
 
 class TestLoadItems:
+    def test_duplicate_columns_are_an_error(self, tmp_path):
+        result = load_items(write(tmp_path, "id,text,label,label\nA,one,include,exclude\n"))
+        assert not result.ok and "duplicate column(s): label" in result.errors[0]
+
+    def test_extra_fields_are_an_error(self, tmp_path):
+        result = load_items(write(tmp_path, "id,text,label\nA,one,include,surprise\nB,two,exclude\n"))
+        assert not result.ok and "line 2: more fields" in result.errors[0]
+
+    def test_windows_encoded_file_is_read_with_a_warning(self, tmp_path):
+        p = tmp_path / "items.csv"
+        p.write_bytes("id,text,label\nA,caf\u00e9 study,include\n".encode("cp1252"))
+        result = load_items(p)
+        assert result.ok and result.items[0].text == "caf\u00e9 study"
+        assert any("isn't UTF-8" in w for w in result.warnings)
+
     def test_header_only_file_is_an_error(self, tmp_path):
         result = load_items(write(tmp_path, "id,text,label\n"))
         assert not result.ok and "no items" in result.errors[0]

@@ -12,7 +12,7 @@ Two milestones depend on people, not code. If you can help with either, please o
 
 > Hi [name]. I'm building an open-source tool that helps researchers check whether an AI model is good enough to help with systematic review screening *on their own review*, before they rely on it. I need two experienced screeners to independently screen about 200 titles and abstracts from a published, openly licensed review (about 2–3 hours). Your labels give the human-to-human baseline the AI is compared with. You'd be credited in the write-up, and I'm happy to share the results first. Would you be up for it?
 
-**Where to look:** university library systematic-review services, Cochrane Australia volunteers, Evidence Synthesis networks, LinkedIn contacts in health research.
+**Where to look:** university library systematic-review services, Cochrane Australia volunteers, Evidence Synthesis networks.
 
 ## 2. One real researcher (M6)
 

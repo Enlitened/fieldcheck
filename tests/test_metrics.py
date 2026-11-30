@@ -119,10 +119,23 @@ class TestWss:
         scores = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
         assert m.wss_at_recall(truth, scores) == approx(0.65)
 
-    def test_ties_are_broken_pessimistically(self):
+    def test_worst_case_ties(self):
         # all scores equal: positives are read last, so everything is read
         truth = [I, E, E, E, E, E, E, E, E, I]
-        assert m.wss_at_recall(truth, [1] * 10) == approx(-0.05)
+        assert m.wss_at_recall(truth, [1] * 10, ties="worst") == approx(-0.05)
+
+    def test_random_ties_use_the_expected_position(self):
+        # 10 tied records, 2 positives, both needed (ceil(0.95 * 2) = 2).
+        # Expected position of the 2nd positive: 2 * (10 + 1) / (2 + 1) = 7.333
+        truth = [I, E, E, E, E, E, E, E, E, I]
+        assert m.wss_at_recall(truth, [1] * 10) == approx((10 - 22 / 3) / 10 - 0.05)
+        # a clear leader, then a tie: 1 positive found first, 1 more needed from {I, E, E}
+        # expected reads in the tie: 1 * (3 + 1) / (1 + 1) = 2, so 3 read of 4
+        assert m.wss_at_recall([I, I, E, E], [2, 1, 1, 1]) == approx((4 - 3) / 4 - 0.05)
+
+    def test_tie_mode_is_checked(self):
+        with pytest.raises(ValueError):
+            m.wss_at_recall([I], [1], ties="best")
 
     def test_perfect_ranking(self):
         # 1 positive ranked first: WSS = 9/10 - 0.05

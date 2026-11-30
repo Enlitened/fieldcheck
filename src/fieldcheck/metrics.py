@@ -204,27 +204,46 @@ def threshold_sweep(truth: Sequence[str], scores: Sequence[float]) -> list[Thres
     return points
 
 
-def wss_at_recall(truth: Sequence[str], scores: Sequence[float], target: float = 0.95) -> float:
+def wss_at_recall(
+    truth: Sequence[str], scores: Sequence[float], target: float = 0.95, ties: str = "random"
+) -> float:
     """Work Saved over Sampling at a target recall (Cohen et al., 2006).
 
-    Items are read in descending score order (ties broken pessimistically,
-    positives last). WSS = (items not read) / N - (1 - target). The ``-(1 -
-    target)`` term is the saving random reading would give at that recall, so
-    0 means no better than random.
+    Items are read in descending score order until ``target`` of the positives are
+    found. WSS = (items not read) / N - (1 - target); the ``-(1 - target)`` term is
+    the saving random reading would give at that recall, so 0 means no better than
+    random.
+
+    Scores with few levels have large ties. ``ties="random"`` (the default) reads each
+    tied group in random order and returns the expected value: if r more positives are
+    needed from a group of g records holding g₊ positives, the expected number read is
+    r(g + 1)/(g₊ + 1). ``ties="worst"`` reads every negative in a tied group first.
     """
     _check_pair(truth, scores)
+    if ties not in ("random", "worst"):
+        raise ValueError("ties must be 'random' or 'worst'")
     n = len(truth)
     positives = sum(t == POSITIVE for t in truth)
     if n == 0 or positives == 0:
         return math.nan
-    order = sorted(range(n), key=lambda i: (-scores[i], truth[i] == POSITIVE))
     needed = math.ceil(target * positives - 1e-9)
-    found = 0
-    for read, i in enumerate(order, start=1):
-        if truth[i] == POSITIVE:
-            found += 1
-            if found >= needed:
-                return (n - read) / n - (1 - target)
+    groups: dict[float, list[int]] = {}
+    for s_, t in zip(scores, truth, strict=True):
+        g = groups.setdefault(s_, [0, 0])
+        g[0] += 1
+        g[1] += t == POSITIVE
+    read, found = 0.0, 0
+    for score in sorted(groups, reverse=True):
+        size, pos = groups[score]
+        if found + pos < needed:
+            read, found = read + size, found + pos
+            continue
+        r = needed - found
+        if ties == "random":
+            read += r * (size + 1) / (pos + 1)
+        else:
+            read += size - pos + r
+        return (n - read) / n - (1 - target)
     return math.nan  # unreachable: all positives are eventually read
 
 

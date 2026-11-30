@@ -54,6 +54,8 @@ def evidence(
     test_positives=None,
     limited=False,
     dev_overlap=0,
+    has_baseline=False,
+    test_reused=0,
 ):
     """``sole`` and ``cautious`` are (includes kept, team excludes ruled out). Second mirrors sole."""
     return Evidence(
@@ -70,6 +72,8 @@ def evidence(
         test_positives=test_positives,
         limited=limited,
         dev_overlap=dev_overlap,
+        has_baseline=has_baseline,
+        test_reused=test_reused,
     )
 
 
@@ -146,9 +150,12 @@ class TestSampleSize:
         from fieldcheck.verdict import includes_needed
 
         assert includes_needed(1.0, 0.95) == 73  # matches positives_needed with none missed
-        n = includes_needed(32 / 38, 0.80)  # the Filges_2018 test run as a second screener
-        assert 200 < n < 600
-        assert includes_needed(0.75, 0.80) is None
+        # Filges_2018 test as a second screener: 32 of 38 against an 80% bar.
+        # Even chance: n = 1.96² · 0.8 · 0.2 / (32/38 − 0.8)² = 346.6 → 347
+        assert includes_needed(32 / 38, 0.80, power=None) == 347
+        # 80% chance: ((1.96 · 0.4 + 0.8416 · √(0.842 · 0.158)) / 0.0421)² = 671.1 → 672
+        assert includes_needed(32 / 38, 0.80) == 672
+        assert includes_needed(0.75, 0.80) is None and includes_needed(0.8, 0.8) is None
 
     def test_best_low_end(self):
         best, misses = best_low_end(38, 0.95)  # Filges_2018's test split
@@ -204,7 +211,9 @@ class TestDecide:
         v = decide(evidence(sole=(95, 800), cautious=(95, 600)))
         assert v.mode == SECOND
         assert "second screener" in v.headline
-        assert "Not suitable for dropping records unread" in v.headline
+        assert "Dropping records unread was not shown" in v.headline
+        assert any("misses different studies" in p for p in v.provisional)  # no second rater
+        assert v.one_line.startswith("Claude could be tried as the second of two screeners")
 
     def test_filges_dev_run_is_promising_not_shown(self):
         v = decide(evidence(**FILGES))
@@ -215,8 +224,8 @@ class TestDecide:
         )
         assert "could be as low as 81%, and you asked for 95%" in v.headline
         # at 100% kept, 95% takes 73 includes; its test split has 38
-        assert "showing 95% would take about 73 includes" in v.headline
-        assert "test split has only 38, so this data alone is unlikely to settle it" in v.headline
+        assert "a test set needs about 73 includes for a good (80%) chance of showing 95%" in v.headline
+        assert "test split has only 38, so this data can't settle it" in v.headline
         assert [c.promising for c in v.checks] == [False, True, False]
         assert not any(c.passed for c in v.checks)
         assert any("10 of 16" in n for n in v.notes)  # if nobody checks unsure
@@ -226,7 +235,14 @@ class TestDecide:
 
     def test_promising_says_when_the_test_split_could_settle_it(self):
         v = decide(evidence(**FILGES | {"test_positives": 110}))
-        assert "test split has 110: enough, if Claude does as well there" in v.headline
+        assert "test split has 110, so it could settle it" in v.headline
+
+    def test_barely_above_the_bar_is_not_settleable(self):
+        # Mejean_2024 test: 54 of 67 against the 80% second-screener bar
+        v = decide(evidence(sole=(54, 250), cautious=(54, 100), total=340, positives=67))
+        assert v.mode == NOT_YET
+        assert "as a second screener, Claude's includes and unsures kept 54 of your team's 67" in v.headline
+        assert "barely above the 80% bar, so no realistic test set would settle it" in v.headline
 
     def test_promising_on_the_test_split_asks_for_more_data(self):
         v = decide(evidence(**FILGES | {"split": "test"}))
@@ -318,6 +334,35 @@ class TestDecide:
         v = decide(evidence(sole=(200, 700), cautious=(200, 600), positives=200, unanswered_positives=3))
         assert any("3 of the includes counted as kept got no answer" in n for n in v.notes)
 
+    def test_value_just_under_the_bar_gets_a_decimal(self):
+        # 36 of 38 is 94.7%: "95%" must never sit beside a fail against a 95% bar
+        assert "(94.7%; 95% CI 82.7–98.5%)" in kept_text(proportion(36, 38), bar=0.95)
+
+    def test_no_excludes_cannot_be_judged(self):
+        ev = Evidence(
+            options=tuple(Option(w, proportion(10, 10), 0, 10, 0, 0) for w in WAYS),
+            recall_alone=proportion(10, 10),
+            unanswered=0,
+            unanswered_positives=0,
+            total=10,
+            split="test",
+        )
+        assert "none of the scored records were ones your team excluded" in decide(ev).headline
+
+    def test_second_screener_caveat_depends_on_a_baseline(self):
+        ok = dict(sole=(95, 800), cautious=(95, 600))
+        assert any("misses different studies" in p for p in decide(evidence(**ok)).provisional)
+        assert not decide(evidence(**ok, has_baseline=True)).provisional
+
+    def test_cautious_note_only_when_the_cautious_filter_is_named(self):
+        # passes as a second screener while the cautious filter is merely promising, on dev
+        v = decide(evidence(sole=(90, 800), cautious=(97, 600), split="dev", has_baseline=True))
+        assert v.mode == SECOND and not any("independent evidence" in p for p in v.provisional)
+
+    def test_rescored_test_split_is_provisional(self):
+        v = decide(evidence(sole=(200, 700), cautious=(200, 600), positives=200, test_reused=12))
+        assert any("re-score, not a fresh test" in p for p in v.provisional)
+
     def test_no_note_when_unsure_changes_nothing(self):
         assert decide(evidence(sole=(95, 800), cautious=(95, 600))).notes == ()
 
@@ -325,7 +370,8 @@ class TestDecide:
 class TestCheck:
     def test_texts(self):
         ev = evidence(**FILGES)
-        sole, cautious, second = (check(ev.option(w), Policy()) for w in WAYS)
+        sole, cautious = (check(ev.option(w), Policy()) for w in (SOLE, CAUTIOUS))
+        second = check(ev.option(SECOND), Policy(), ev.recall_alone)
         assert sole.reading == (
             "Claude rules out 259 of 277 (94%). Of the 18 kept, 14 go straight to full text and 4 to a person"
         )
@@ -334,5 +380,6 @@ class TestCheck:
         assert cautious.bar.startswith("Low end of recall at least 95% (your target)")
         assert "at least 50% of the records your team excluded" in cautious.bar
         assert second.reading == "One person screens all 277, instead of two. Claude also sends 18 forward"
-        assert second.kept.startswith("Claude on its own kept 12 of 16")
+        assert second.kept.startswith("Claude's includes and unsures kept 12 of 16")
+        assert "Its includes alone kept 10" in second.kept
         assert "stand-in for one human screener" in second.bar

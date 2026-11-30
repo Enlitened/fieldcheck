@@ -1,6 +1,6 @@
 # fieldcheck — "Can we trust it?" eval kit for researchers
 
-*Working name. Spec v0.1, 2026-11-30.*
+*Spec v0.2, 2026-11-30. Sections marked (planned) aren't built yet.*
 
 ## 1. One-line pitch
 
@@ -39,9 +39,9 @@ Pulling fields (sample size, intervention, outcome) from papers or reports, scor
 ## 5. Workflow
 
 ```
-1. prepare   researcher supplies items.csv (id, text, human_label[, rater2_label])
+1. prepare   researcher supplies items.csv (id, text, label[, label_rater2])
              + criteria.md (their inclusion criteria / codebook, in their words)
-2. check     preflight: schema, label balance, PII scan, token count → cost estimate
+2. check     preflight: schema, label balance, token count → cost estimate (PII scan planned)
              → explicit "this will cost ~$X, proceed?" confirmation
 3. split     stratified dev / test split (default 30/70); prompts tuned on dev only
 4. run       Claude labels every item via Message Batches (50% cost), k repeats
@@ -70,7 +70,7 @@ Claude Haiku 5.5, Sonnet 5.5, Opus 5.5, so a partner sees the cost/quality trade
 - Criteria and instructions go in a stable, cached system prefix (prompt caching); only the item varies.
 - Message Batches for every full run.
 - `count_tokens` dry run gives the estimate before anything is billed.
-- Measured (Haiku 5.5 at medium effort, batched): **$0.07–0.09 per 1,000 abstracts**; seven runs over 1,949 records cost $0.16 in total. First run (M2, Filges_2018 dev, 277 abstracts): $0.02, about 1.5k input tokens (1.07k of them cached) and ~180 output tokens per abstract. Sonnet and Opus are measured in M4; at list prices the same run would be roughly 20x and 40x Haiku's input cost.
+- Measured (Haiku 5.5 at medium effort, batched): **$0.07–0.11 per 1,000 abstracts**; nine runs over 4,451 records cost $0.42 in total. First run (M2, Filges_2018 dev, 277 abstracts): $0.02, about 1.5k input tokens (1.07k of them cached) and ~180 output tokens per abstract. Sonnet and Opus are measured in M4; at list prices the same run would be roughly 20x and 40x Haiku's input cost.
 
 ### 6.4 Non-determinism
 Sampling parameters are no longer settable on current models, so stability is *measured*, not assumed: re-run a 10% subset k=3 times and report the flip rate.
@@ -78,7 +78,7 @@ Sampling parameters are no longer settable on current models, so stability is *m
 ### 6.5 Data handling (a first-class feature, not a footnote)
 - Local-first: data stays on the researcher's machine except for API calls.
 - The report includes a "what left your machine" section: endpoint, model, item count, and a pointer to the org's data retention terms.
-- PII preflight (regex plus optional Claude pass on a sample) warns before sending.
+- (planned) PII preflight (regex plus optional Claude pass on a sample) warns before sending.
 - Config flag for `inference_geo` where the partner needs data to stay in a particular region.
 - A `GOVERNANCE.md` template the researcher can hand to their ethics or IT office.
 
@@ -114,7 +114,7 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
    Verdict logic (`verdict.py`, pure and tested) weighs three ways of working, each on recall (the low end of its two-sided 95% Wilson interval, in effect 97.5% one-sided confidence) **and** how many of the team's excludes Claude rules out, and names the most trusting one that clears both bars:
    - sole screener: Claude's decisions stand; a person reads unsure and unanswered records. Bar: the recall target (default 95%; `recall_target` in the config or `--recall-target`).
    - cautious filter: Claude drops only excludes at confidence 5; a person screens the rest. Bar: the recall target. The confidence level is fixed in advance, not tuned on the scored records (though it was chosen after seeing the first dev run).
-   - second screener: Claude and one person screen everything; a record goes forward if either includes. Bar: 80% (`--second-screener-recall`), a placeholder for one human screener's recall; never above the target.
+   - second screener: Claude and one person screen everything; a record goes forward unless both exclude it (so Claude's includes, unsures and unanswered records all go forward). Bar: 80% (`--second-screener-recall`), a placeholder for one human screener's recall; never above the target. Without second-rater labels this verdict is provisional, because whether Claude misses different studies from a human isn't measured.
    - every way of working must also have Claude rule out at least half of the team's excludes, so "keep nearly everything" (which would flood the full-text stage) never passes.
    - if one clears its bar on the headline figure but not the low end: "not yet shown", with a sentence on whether this file's test split could settle it. Otherwise "not suitable". More than 5% of records or of includes unanswered, or no includes scored: "can't judge".
 
@@ -128,7 +128,7 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
 
 ## 10. Flagship case study: systematic review screening
 
-- **Data:** SYNERGY+ (ASReview team; CC0): 114 systematic reviews, ~169k records. We grade against `label_abstract_included` (the human title/abstract decision), not the full-text label. Five reviews were chosen, one per Beneficial Deployments focus area. Each has abstract-stage labels and an open-access paper, so its criteria can be checked against the source:
+- **Data:** SYNERGY+ (ASReview team; CC0): 114 systematic reviews, ~169k records. We grade against `label_abstract_included` (the human title/abstract decision), not the full-text label. Five reviews were chosen to cover five fields: health and work, education, economic mobility, disability and inclusion, and life sciences. Each has abstract-stage labels and an open-access paper, so its criteria can be checked against the source:
 
   | Review | Area | Items | Abstract includes | What it tests |
   |---|---|---|---|---|
@@ -145,7 +145,7 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
   - Hanlon_2022, Ward_2020: only 19 and 12 includes left after the open-access filter, too few for usable recall CIs. fieldcheck's own validator flagged this.
   - Oliveira_2021, Filges_2022, van_Hoorn_2020: no usable records after filtering.
 
-  **Power:** with a 30/70 split, only Sanchez-Gomez_2024 and van_der_Valk_2021 have test splits big enough to show 95% recall (110 and 112 includes); `fieldcheck validate` reports this for any file. First held-out results (Haiku 5.5, prompt v2): both reviews support Claude as a second screener (92% recall, low end 85%), and neither supports dropping records unread. See `examples/README.md`.
+  **Power:** with a 30/70 split, only Sanchez-Gomez_2024 and van_der_Valk_2021 have test splits big enough to show 95% recall (110 and 112 includes); `fieldcheck validate` reports this for any file. Held-out results (Haiku 5.5, prompt v2 frozen, all five test splits): provisionally a second screener on Sanchez-Gomez_2024 and van_der_Valk_2021 (92% kept, low end 85%), not yet shown on the three lower-prevalence reviews, and dropping records unread shown on none. See `examples/README.md`.
 
   **Gap:** none of the five is a global-health review, so the post-cutoff fresh set (below) should be one.
 - **Contamination check:** SYNERGY and the underlying reviews are public, so the model may have seen them. Mitigation: build a small fresh set from a review published after the model's training cutoff, and report the gap between old and fresh results. This is probably the most interesting finding to write up either way.
@@ -160,7 +160,7 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
 
 - Python ≥3.12, packaged with **uv** and a committed `uv.lock`; official `anthropic` SDK.
 - Modules: `items` (load and validate), `splits`, `config`, `pricing`, `screening` (prompt and answer format), `runner` (preflight, batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `assess` (the report's statistics, pure), `verdict` (operating-mode logic, pure), `report` (Jinja → single HTML), later `analysis` (taxonomy).
-- Task types are plugins (`ScreeningTask`, later `CodingTask`, `ExtractionTask`) sharing the runner and report.
+- (planned) Task types as plugins (`ScreeningTask`, later `CodingTask`, `ExtractionTask`) sharing the runner and report. Today the screening task is built in.
 - Entry points: `fieldcheck validate`, `fieldcheck run config.yaml`, `fieldcheck report RUN_FOLDER`; a worked example notebook later.
 - Tests: metrics checked against hand-computed fixtures; runner tested with a recorded or fake client, so CI makes no live calls.
 - Every run writes `runs/<timestamp>/` with config, raw responses, predictions.csv and report.html, so it can be reproduced and audited.

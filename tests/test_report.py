@@ -82,7 +82,7 @@ class TestPureHelpers:
         assert titles[0] == "This is the dev split, not the final score" and dev[0].loud
         assert any("seen these records" in t for t in titles)
         assert "Results may not carry over" in titles
-        assert dev[1].loud and "about 6 percentage points" in dev[1].body and "73 includes" in dev[1].body
+        assert dev[1].loud and "about 6.2 percentage points" in dev[1].body and "73 includes" in dev[1].body
         untested = dev[-1].points
         assert any("second-rater" in p for p in untested) and any("Repeat runs" in p for p in untested)
 
@@ -209,11 +209,15 @@ class TestCli:
     def test_second_screener_flag(self, tmp_path, capsys):
         run = make_run(tmp_path, misses_one)
         assert cli.main(["report", str(run), "--second-screener-recall", "0.1"]) == 0
-        assert "Suitable as a second screener" in capsys.readouterr().out
+        assert "Suitable to try as a second screener" in capsys.readouterr().out
 
     def test_resume_with_dry_run_is_refused(self, tmp_path, capsys):
         assert cli.main(["run", "--resume", str(tmp_path), "--dry-run"]) == 2
         assert "can't be used with --resume" in capsys.readouterr().out
+
+    def test_validate_missing_file_is_a_plain_error(self, tmp_path, capsys):
+        assert cli.main(["validate", str(tmp_path / "nope.csv")]) == 1
+        assert capsys.readouterr().out.startswith("error: ")
 
     def test_missing_folder(self, tmp_path, capsys):
         assert cli.main(["report", str(tmp_path / "nope")]) == 1
@@ -267,3 +271,33 @@ def test_every_request_refused_cannot_be_judged(tmp_path):
     assert data.verdict.mode == CANNOT_JUDGE
     assert "10 of the 10 records your team included (100%) got no answer" in data.verdict.headline
     assert "Suitable" not in path.read_text(encoding="utf-8")
+
+
+def test_changed_items_file_is_not_used(tmp_path):
+    run = make_run(tmp_path, perfect, rater2=True)
+    with open(tmp_path / "items.csv", "a", encoding="utf-8") as fh:
+        fh.write('W99,"Title: new",exclude,exclude\n')
+    _, data = report.write_report(run)
+    assert any("nothing is taken from it" in n for n in data.notes)
+    assert data.texts == {} and data.baseline is None and data.test_positives is None
+
+
+def test_exported_copy_is_redacted_by_default_from_the_cli(tmp_path, capsys):
+    run = make_run(tmp_path, misses_one)
+    out = runner.export_run(run, tmp_path / "copy")
+    assert cli.main(["report", str(out), "--out", str(tmp_path / "r.html")]) == 0
+    assert "<blockquote>" not in (tmp_path / "r.html").read_text(encoding="utf-8")
+
+
+def test_exported_copy_is_redacted_by_default(tmp_path):
+    run = make_run(tmp_path, misses_one)
+    out = runner.export_run(run, tmp_path / "copy")
+    data = report.build(out)
+    assert data.redacted and report.build(out, redact=False).redacted is False
+
+
+def test_table_cells_are_escaped(tmp_path):
+    data = report.build(make_run(tmp_path, perfect))
+    row = report.table_row(data) | {"Review": "A | B"}
+    line = report.markdown_table([row]).splitlines()[2]
+    assert "A \\| B" in line and line.count(" | ") == len(report.TABLE_COLUMNS) - 1

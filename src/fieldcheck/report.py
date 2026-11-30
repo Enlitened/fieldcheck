@@ -25,7 +25,6 @@ from markupsafe import Markup, escape
 
 from fieldcheck import __version__
 from fieldcheck.assess import (
-    CAUTIOUS_CONFIDENCE,
     ConfidenceRow,
     DisagreementGroup,
     FinalIncludes,
@@ -102,6 +101,7 @@ class ReportData:
     routed: Scenario
     alone: Scenario
     wss: float
+    wss_worst: float
     best_wss: float
     sweep: list[ThresholdRow]
     calibration: list[ConfidenceRow]
@@ -123,6 +123,7 @@ class ReportData:
     redacted: bool = False
     test_positives: int | None = None
     topic: str = ""
+    run_display: str = ""  # how to name the run folder in "rebuild with"
 
     @property
     def positives(self) -> int:
@@ -147,6 +148,15 @@ def model_label(model_id: str) -> str:
         version = ".".join(p for p in parts[2:] if p.isdigit() and len(p) < 4)
         return f"Claude {parts[1].capitalize()} {version}".strip()
     return model_id
+
+
+def _display_path(path: Path) -> str:
+    """The folder relative to where the command ran, or from the home folder if outside it."""
+    resolved = path.resolve()
+    try:
+        return str(resolved.relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return shorten_path(str(resolved))
 
 
 def review_topic(prompt: str) -> str:
@@ -199,13 +209,14 @@ def limitations(
         )
     if positives:
         step = 100 / positives
+        wide = ", which is why the confidence intervals are wide" if positives < policy.min_positives else ""
         out.append(
             Limitation(
                 "Sample size",
                 f"{positives} records your team included were scored. Each one Claude misses moves "
-                f"recall by about {step:.0f} percentage points, which is why the confidence intervals "
-                f"are wide. Showing {pct(policy.recall_target)} recall with confidence takes at least "
-                f"{positives_needed(policy.recall_target)} includes, with none missed.",
+                f"recall by about {step:.2g} percentage points{wide}. Showing "
+                f"{pct_bar(policy.recall_target)} recall takes at least "
+                f"{positives_needed(policy.recall_target)} includes with none missed.",
                 loud=positives < policy.min_positives,
             )
         )
@@ -339,13 +350,14 @@ def build(
     run_path: str | Path,
     recall_target: float | None = None,
     second_screener_recall: float | None = None,
-    redact: bool = False,
+    redact: bool | None = None,
 ) -> ReportData:
     """Read a run folder and compute everything the report shows.
 
     ``recall_target`` defaults to the run config's ``recall_target`` (normally 95%).
     ``second_screener_recall`` defaults to 80%, or to the recall target if that is lower.
-    ``redact`` leaves abstracts out, for a copy to share where the text isn't yours to share.
+    ``redact`` leaves out abstracts, Claude's reasons and error details, for a copy to share;
+    it defaults to on for a copy made with ``fieldcheck export``.
     """
     run_path = Path(run_path)
     files = {name: run_path / name for name in ("config.json", "summary.json", "predictions.csv")}
@@ -358,6 +370,8 @@ def build(
     meta = json.loads(files["config.json"].read_text(encoding="utf-8"))
     summary = json.loads(files["summary.json"].read_text(encoding="utf-8"))
     cfg = resolve_paths(config_from_meta(meta), run_path)
+    if redact is None:
+        redact = bool(meta.get("exported"))
     target = cfg.recall_target if recall_target is None else recall_target
     if second_screener_recall is None:
         second_screener_recall = min(Policy.second_screener_recall, target)
@@ -372,12 +386,12 @@ def build(
     final: dict[str, str | None] = {}
     file_items = None
     test_positives = None
-    if cfg.items.exists():
-        if hashlib.sha256(cfg.items.read_bytes()).hexdigest() != meta.get("items_sha256"):
-            notes.append(
-                "The items file has changed since this run. The record text and any second-rater or "
-                "full-text labels shown below may not match what this run used."
-            )
+    if cfg.items.exists() and hashlib.sha256(cfg.items.read_bytes()).hexdigest() != meta.get("items_sha256"):
+        notes.append(
+            f"The items file ({shorten_path(str(cfg.items))}) has changed since this run, so nothing is "
+            "taken from it: no record titles, second-rater or full-text labels, or test-split size."
+        )
+    elif cfg.items.exists():
         loaded = load_items(cfg.items)
         file_items = len(loaded.items)
         _, test = stratified_split(loaded.items, cfg.dev_fraction, cfg.split_seed)
@@ -393,7 +407,7 @@ def build(
             final[item.id] = normalise_label(item.meta.get("label_fulltext", "") or "")
     else:
         notes.append(
-            f"The items file ({shorten_path(str(cfg.items))}) wasn't found, so record text isn't shown."
+            f"The items file ({shorten_path(str(cfg.items))}) wasn't found, so record titles aren't shown."
         )
 
     routed = score_scenario(preds, route_to_human=True)
@@ -406,6 +420,8 @@ def build(
         test_positives=test_positives,
         limited=cfg.limit is not None,
         dev_overlap=meta.get("dev_overlap", 0),
+        has_baseline=baseline is not None,
+        test_reused=meta.get("test_reused", 0),
     )
     no_answer = [p for p in preds if not p.answered]
     config_display = {k: shorten_path(v) if isinstance(v, str) else v for k, v in cfg.to_dict().items()}
@@ -422,6 +438,7 @@ def build(
         routed=routed,
         alone=alone,
         wss=wss95(preds),
+        wss_worst=wss95(preds, ties="worst"),
         best_wss=best_wss95(preds),
         sweep=sweep,
         calibration=exclude_calibration(preds),
@@ -451,6 +468,7 @@ def build(
         redacted=redact,
         test_positives=test_positives,
         topic=review_topic(prompt),
+        run_display=_display_path(run_path),
     )
 
 
@@ -460,8 +478,8 @@ def build(
 def _money(x: float) -> str:
     if x is None or math.isnan(x):
         return "n/a"
-    if 0 < x < 0.01:
-        return f"${x:.4f}"
+    if 0 < x < 0.005:
+        return "under $0.01"
     return f"${x:,.2f}"
 
 
@@ -501,10 +519,8 @@ def render(data: ReportData) -> str:
         mode_descriptions=MODE_DESCRIPTIONS,
         status_words=STATUS_WORDS,
         examples_per_group=EXAMPLES_PER_GROUP,
-        cautious_threshold=0.5 - (CAUTIOUS_CONFIDENCE - 1) / 10,
         prices_source=PRICES_SOURCE,
         fieldcheck_version=__version__,
-        POSITIVE=POSITIVE,
     )
 
 
@@ -539,16 +555,22 @@ TABLE_COLUMNS = (
     "Prompt",
     "Records",
     "Includes",
-    "Sole screener kept",
+    "Kept: includes + unsures",
+    "Kept: includes only",
+    "Excludes ruled out",
     "Cautious filter kept",
-    "Cautious filter rules out",
     "Verdict",
     "Cost",
 )
 
 
-def _kept(e: Estimate) -> str:
-    return f"{e.successes}/{e.total} ({pct(e.value)}; low end {pct(e.low)})"
+def _kept(e: Estimate, bar: float | None = None) -> str:
+    d = 1 if bar is not None and abs(e.value - bar) < 0.01 else 0
+    return f"{e.successes}/{e.total} ({pct(e.value, d)}; low end {pct(e.low)})"
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ")
 
 
 def table_row(data: ReportData) -> dict[str, str]:
@@ -558,12 +580,13 @@ def table_row(data: ReportData) -> dict[str, str]:
         "Review": data.cfg.name,
         "Split": data.cfg.split,
         "Model": data.model_label,
-        "Prompt": data.meta.get("prompt_version", ""),
+        "Prompt": data.cfg.prompt_version,
         "Records": f"{len(data.preds):,}",
         "Includes": str(data.positives),
-        "Sole screener kept": _kept(sole.recall),
-        "Cautious filter kept": _kept(cautious.recall),
-        "Cautious filter rules out": f"{pct(cautious.saving)} of records",
+        "Kept: includes + unsures": _kept(sole.recall),
+        "Kept: includes only": _kept(data.evidence.recall_alone),
+        "Excludes ruled out": pct(sole.screen_out),
+        "Cautious filter kept": _kept(cautious.recall, data.policy.recall_target),
         "Verdict": data.verdict.label + (" (provisional)" if data.verdict.is_provisional else ""),
         "Cost": _money(data.summary.get("cost_usd", math.nan)),
     }
@@ -572,5 +595,5 @@ def table_row(data: ReportData) -> dict[str, str]:
 def markdown_table(rows: list[dict[str, str]]) -> str:
     lines = ["| " + " | ".join(TABLE_COLUMNS) + " |", "|" + "---|" * len(TABLE_COLUMNS)]
     for row in rows:
-        lines.append("| " + " | ".join(row[c] for c in TABLE_COLUMNS) + " |")
+        lines.append("| " + " | ".join(_cell(row[c]) for c in TABLE_COLUMNS) + " |")
     return "\n".join(lines)

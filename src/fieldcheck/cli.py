@@ -20,6 +20,20 @@ CASE_STUDY_REVIEWS = [
 ]
 
 
+def _friendly(command):
+    """Show a plain error, not a traceback, for a missing file or a bad setting."""
+
+    def wrapped(args: argparse.Namespace) -> int:
+        try:
+            return command(args)
+        except (OSError, ValueError) as err:
+            print(f"error: {err}")
+            return 1
+
+    return wrapped
+
+
+@_friendly
 def cmd_validate(args: argparse.Namespace) -> int:
     result = load_items(args.items)
     for e in result.errors:
@@ -32,7 +46,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
     counts = Counter(i.label for i in result.items)
     dev, test = stratified_split(result.items, args.dev_fraction)
     n = len(result.items)
-    print(f"{n} items: {counts[POSITIVE]} include, {n - counts[POSITIVE]} exclude")
+    print(f"{n:,} items: {counts[POSITIVE]:,} include, {n - counts[POSITIVE]:,} exclude")
     print(f"inclusion rate: {counts[POSITIVE] / n:.1%}")
     print(
         f"split: dev {len(dev)} ({sum(i.label == POSITIVE for i in dev)} include), "
@@ -53,7 +67,8 @@ def describe_power(test_positives: int, target: float = 0.95) -> str:
         return "the test split has no includes, so recall can't be measured on it"
     best, misses = best_low_end(test_positives, target)
     head = (
-        f"what the test split could show: {test_positives} includes, so at best a recall low end of "
+        f"what the test split could show: {test_positives} include{'s' if test_positives != 1 else ''}, "
+        "so at best a recall low end of "
         f"{pct_against(best, target)[0]} (none missed)."
     )
     if misses < 0:
@@ -86,6 +101,7 @@ def _confirm(prompt: str) -> bool:
         return False
 
 
+@_friendly
 def cmd_run(args: argparse.Namespace) -> int:
     import anthropic
 
@@ -121,7 +137,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             return 1
         estimate = runner.estimate_cost(client, prepared)
         print(runner.describe_estimate(prepared, estimate, endpoint))
-        overlap = runner.dev_overlap(prepared)
+        overlap, reused = runner.earlier_exposure(prepared)
+        if reused:
+            print(
+                f"\nwarning: {len(reused):,} records in this test split were already scored in an earlier "
+                "test run of this review. Score the test split once: a second score is not a fresh test, "
+                "and the report will say so."
+            )
         if overlap:
             print(
                 f"\nwarning: {len(overlap):,} records in this test split were already used in an earlier dev "
@@ -137,10 +159,16 @@ def cmd_run(args: argparse.Namespace) -> int:
             print("\nDry run: nothing was sent for answering, and nothing was billed.")
             return 0
         if not (args.yes or _confirm(f"\nSend {estimate.n_items:,} records to Claude?")):
-            print("Cancelled. Nothing was sent.")
+            print("Cancelled. Nothing was sent for answering (only the token-count sample above).")
             return 1
         sampled = min(runner.ESTIMATE_SAMPLE, len(prepared.texts))
-        run = runner.RunDir.create(prepared, endpoint, preflight_records=sampled, dev_overlap=len(overlap))
+        run = runner.RunDir.create(
+            prepared,
+            endpoint,
+            preflight_records=sampled,
+            dev_overlap=len(overlap),
+            test_reused=len(reused),
+        )
         print(f"Run folder: {run.path}")
 
     try:
@@ -258,6 +286,7 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument(
         "--redact",
         action="store_true",
+        default=None,  # not given: on for an exported copy, off otherwise
         help="leave out abstracts and Claude's written reasons (which quote them), for a copy to share",
     )
     rep.add_argument("--out", help="where to write the report (default: report.html in the run folder)")

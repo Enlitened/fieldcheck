@@ -10,6 +10,7 @@ human-vs-human baseline). Any other columns are kept as metadata.
 from __future__ import annotations
 
 import csv
+import io
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,17 +69,35 @@ def load_items(path: str | Path, min_positives: int = 30) -> LoadResult:
     warnings: list[str] = []
     items: list[Item] = []
 
-    with open(path, newline="", encoding="utf-8-sig") as fh:
+    raw = Path(path).read_bytes()
+    try:
+        content = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        # Excel on Windows saves "CSV" in its own encoding unless you pick "CSV UTF-8".
+        content = raw.decode("cp1252", errors="replace")
+        warnings.append(
+            "the file isn't UTF-8, so it was read as Windows text (cp1252). Check accented characters, "
+            "or save it from Excel as 'CSV UTF-8'"
+        )
+    with io.StringIO(content, newline="") as fh:
         reader = csv.DictReader(fh)
         columns = reader.fieldnames or []
+        duplicated = sorted(c for c, k in Counter(columns).items() if k > 1)
+        if duplicated:
+            return LoadResult([], [f"duplicate column(s): {', '.join(duplicated)}"], warnings)
         missing = [c for c in REQUIRED_COLUMNS if c not in columns]
         if missing:
-            return LoadResult([], [f"missing required column(s): {', '.join(missing)}"], [])
+            return LoadResult([], [f"missing required column(s): {', '.join(missing)}"], warnings)
         has_rater2 = RATER2_COLUMN in columns
         extra = [c for c in columns if c not in (*REQUIRED_COLUMNS, RATER2_COLUMN)]
 
         seen: set[str] = set()
-        for line, row in enumerate(reader, start=2):  # header is line 1
+        for line, row in enumerate(reader, start=2):  # header is line 1 (quoted line breaks shift this)
+            if None in row:
+                errors.append(
+                    f"line {line}: more fields than the header has columns (check for a stray comma)"
+                )
+                continue
             item_id = (row["id"] or "").strip()
             text = (row["text"] or "").strip()
             label = normalise_label(row["label"] or "")

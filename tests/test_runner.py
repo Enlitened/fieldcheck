@@ -349,8 +349,10 @@ class TestReviewFixes:
 
 def test_dev_overlap_finds_test_records_used_in_an_earlier_dev_run(case):
     client = FakeClient(by_topic)
-    dev_run, _ = start(client, make_cfg(case, split="dev"))
+    dev_run, dev_prepared = start(client, make_cfg(case, split="dev"))
     test_prepared = runner.prepare(make_cfg(case, split="test"))
+    assert runner.dev_overlap(test_prepared) == set()  # planned but never sent: nothing used yet
+    runner.execute(client, dev_run, dev_prepared, echo=no_sleep, sleep=no_sleep)
     assert runner.dev_overlap(test_prepared) == set()  # same file, same split: clean
     # the file changes: dropping rows shrinks each group's dev share, so some dev records move to test
     lines = (case / "items.csv").read_text(encoding="utf-8").splitlines()
@@ -381,3 +383,51 @@ def test_export_drops_quoted_text_and_rebuilds(case, tmp_path):
     assert copy.verdict == original.verdict and copy.texts  # same verdict; items found via the relative path
     with pytest.raises(ValueError, match="isn't empty"):
         runner.export_run(run.path, out)
+
+
+def test_rescoring_a_test_split_is_flagged(case):
+    client = FakeClient(by_topic)
+    run, prepared = start(client, make_cfg(case, split="test"))
+    runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+    dev_used, test_used = runner.earlier_exposure(runner.prepare(make_cfg(case, split="test")))
+    assert dev_used == set() and test_used == {p.item_id for p in prepared.plan}
+
+
+def test_append_repairs_a_cut_off_line_first(case):
+    client = FakeClient(by_topic)
+    run, prepared = start(client, make_cfg(case, limit=3))
+    runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+    with open(run.path / "responses.jsonl", "a", encoding="utf-8") as fh:
+        fh.write('{"custom_id": "i00001", "resu')  # interrupted write
+    run.append_results([{"custom_id": "i00002", "result": {"type": "expired"}}])
+    results = run.all_results()  # would raise if the fragment were left mid-file
+    assert len(results) == 4 and results[-1]["custom_id"] == "i00002"
+
+
+def test_exported_copy_cannot_be_resumed(case, tmp_path):
+    client = FakeClient(by_topic)
+    run, prepared = start(client, make_cfg(case, limit=3))
+    runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+    out = runner.export_run(run.path, tmp_path / "copy")
+    with pytest.raises(ValueError, match="exported copy"):
+        runner.load_run(out)
+
+
+def test_export_refuses_an_unfinished_run(case, tmp_path):
+    client = FakeClient(by_topic)
+    run, _ = start(client, make_cfg(case, limit=3))  # created, never finished
+    with pytest.raises(ValueError, match="missing"):
+        runner.export_run(run.path, tmp_path / "copy")
+    assert not (tmp_path / "copy").exists()
+
+
+def test_cost_uses_the_serving_model(case):
+    def respond(params):
+        return {"type": "succeeded", "message": message(answer(), model="claude-opus-5-5")}
+
+    client = FakeClient(respond)
+    run, prepared = start(client, make_cfg(case, limit=2))
+    summary = runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+    usage = runner.Usage(input_tokens=50, cache_read_input_tokens=600, output_tokens=200)
+    expected = 2 * runner.cost_usd("claude-opus-5-5", usage, batch=True)
+    assert summary["cost_usd"] == round(expected, 4)

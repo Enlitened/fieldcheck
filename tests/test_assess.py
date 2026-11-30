@@ -123,6 +123,7 @@ class TestScenario:
     def test_wss95_reads_unanswered_records_first(self):
         scores = [math.inf if p.score is None else p.score for p in MIXED]
         assert wss95(MIXED) == wss_at_recall([p.label for p in MIXED], scores)
+        assert wss95(MIXED, ties="worst") == wss_at_recall([p.label for p in MIXED], scores, ties="worst")
 
 
 class TestOptions:
@@ -196,8 +197,14 @@ class TestCalibration:
         finals = final_includes(MIXED, {"a": "include", "c": "include", "d": "exclude"})
         # a kept by everyone; c (exclude at confidence 4) is lost by the sole screener,
         # kept by the cautious filter
-        assert (finals.total, finals.kept_sole, finals.kept_cautious, finals.kept_alone) == (2, 1, 2, 1)
+        assert finals.total == 2
+        assert (finals.sole.successes, finals.cautious.successes, finals.alone.successes) == (1, 2, 1)
         assert final_includes(MIXED, {}) is None
+
+    def test_final_include_with_an_abstract_stage_exclude(self):
+        # labelled exclude at the abstract stage but included at full text; Claude included it
+        finals = final_includes([pred("x", "exclude", "include", 4)], {"x": "include"})
+        assert (finals.sole.successes, finals.cautious.successes, finals.alone.successes) == (1, 1, 1)
 
 
 class TestHumanBaseline:

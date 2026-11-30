@@ -23,6 +23,7 @@ import json
 import math
 import os
 import platform
+import shutil
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -44,7 +45,7 @@ from fieldcheck.metrics import (
     proportion,
     resolve_unsure,
 )
-from fieldcheck.pricing import PRICES_CHECKED, Usage, cost_usd
+from fieldcheck.pricing import PRICES, PRICES_CHECKED, Usage, cost_usd
 from fieldcheck.screening import (
     ScreeningAnswer,
     build_system_prompt,
@@ -153,25 +154,43 @@ def prepare(cfg: RunConfig) -> Prepared:
     return Prepared(cfg, system_prompt, plan, texts, items_sha)
 
 
-def dev_overlap(prepared: Prepared) -> set[str]:
-    """Records this run scores as test that an earlier dev run of the same review already
-    used. That happens when the items file or split settings change between runs, and it
-    means the test result is no longer clean."""
+def _sent_items(folder: Path) -> dict[str, str]:
+    """``{item_id: split}`` for the records an earlier run actually sent (not just planned)."""
+    plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
+    by_cid = {p["custom_id"]: (p["item_id"], p.get("split", "")) for p in plan}
+    sent = {r["custom_id"] for r in RunDir(folder).all_results() if _reached_api(r)}
+    return {by_cid[c][0]: by_cid[c][1] for c in sent if c in by_cid}
+
+
+def earlier_exposure(prepared: Prepared) -> tuple[set[str], set[str]]:
+    """This run's test records that earlier runs of the same review already sent:
+    ``(used in a dev run, scored in a test run)``.
+
+    Either means the test result is not clean. It looks at run folders with the same
+    review name in the same ``out_dir``; runs kept elsewhere aren't seen.
+    """
     cfg = prepared.cfg
     test_ids = {p.item_id for p in prepared.plan if p.split == "test"}
+    dev_used: set[str] = set()
+    test_used: set[str] = set()
     if not test_ids or not cfg.out_dir.exists():
-        return set()
-    seen: set[str] = set()
+        return dev_used, test_used
     for config in cfg.out_dir.glob("*/config.json"):
         try:
             meta = json.loads(config.read_text(encoding="utf-8"))
             if meta["config"]["name"] != cfg.name:
                 continue
-            plan = json.loads((config.parent / "plan.json").read_text(encoding="utf-8"))
+            sent = _sent_items(config.parent)
         except (OSError, ValueError, KeyError):
             continue
-        seen |= {p["item_id"] for p in plan if p.get("split") == "dev"}
-    return test_ids & seen
+        dev_used |= {i for i, split in sent.items() if split == "dev"}
+        test_used |= {i for i, split in sent.items() if split == "test"}
+    return test_ids & dev_used, test_ids & test_used
+
+
+def dev_overlap(prepared: Prepared) -> set[str]:
+    """Test records an earlier dev run of the same review already sent."""
+    return earlier_exposure(prepared)[0]
 
 
 def build_params(cfg: RunConfig, system_prompt: str, text: str) -> dict:
@@ -292,7 +311,12 @@ class RunDir:
 
     @classmethod
     def create(
-        cls, prepared: Prepared, endpoint: str, preflight_records: int = 0, dev_overlap: int = 0
+        cls,
+        prepared: Prepared,
+        endpoint: str,
+        preflight_records: int = 0,
+        dev_overlap: int = 0,
+        test_reused: int = 0,
     ) -> RunDir:
         """``preflight_records``: how many records' text the cost estimate sent for token counting.
         ``dev_overlap``: how many of this run's test records an earlier dev run already used."""
@@ -315,6 +339,7 @@ class RunDir:
                 "endpoint": endpoint,
                 "preflight_records": preflight_records,
                 "dev_overlap": dev_overlap,
+                "test_reused": test_reused,
                 "created": datetime.now().astimezone().isoformat(timespec="seconds"),
                 "versions": {
                     "fieldcheck": __version__,
@@ -339,8 +364,13 @@ class RunDir:
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
 
     def append_results(self, results: Iterable[dict]) -> int:
+        path = self.path / "responses.jsonl"
+        if path.exists():  # drop a cut-off last line left by an interrupted write
+            data = path.read_bytes()
+            if data and not data.endswith(b"\n"):
+                path.write_bytes(data[: data.rfind(b"\n") + 1])
         n = 0
-        with open(self.path / "responses.jsonl", "a", encoding="utf-8") as fh:
+        with open(path, "a", encoding="utf-8") as fh:
             for r in results:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
                 n += 1
@@ -397,6 +427,8 @@ def load_run(path: str | Path, endpoint: str | None = None) -> tuple[RunDir, Pre
     meta = run.read_json("config.json")
     if meta is None:
         raise ValueError(f"{path} is not a fieldcheck run folder (no config.json)")
+    if meta.get("exported"):
+        raise ValueError(f"{path} is an exported copy without its raw responses; it can't be resumed")
     cfg = resolve_paths(config_from_meta(meta), run.path)
     plan = [PlannedItem(**p) for p in run.read_json("plan.json")]
     if hashlib.sha256(cfg.items.read_bytes()).hexdigest() != meta["items_sha256"]:
@@ -642,7 +674,17 @@ def finalise(run: RunDir, prepared: Prepared) -> dict:
             )
 
     usage = sum((o.usage for o in outcomes.values()), Usage())
-    cost = cost_usd(cfg.model, usage, batch=cfg.mode == "batch", inference_geo=cfg.inference_geo)
+    # Each answer is priced at the model that served it, when that is a known model.
+    cost = sum(
+        cost_usd(
+            o.served_by if o.served_by in PRICES else cfg.model,
+            o.usage,
+            batch=cfg.mode == "batch",
+            inference_geo=cfg.inference_geo,
+        )
+        for o in outcomes.values()
+    )
+    sent = len({r["custom_id"] for r in run.all_results() if _reached_api(r)})
     statuses = Counter(o.status for o in outcomes.values())
     answered = [(p, outcomes[p.custom_id].answer) for p in prepared.plan if outcomes[p.custom_id].answer]
     summary = {
@@ -654,13 +696,14 @@ def finalise(run: RunDir, prepared: Prepared) -> dict:
         ),
         "usage": usage.__dict__,
         "cost_usd": round(cost, 4),
-        "cost_per_1000_items_usd": round(1000 * cost / max(1, len(prepared.plan)), 4),  # per record sent
+        "cost_per_1000_items_usd": round(1000 * cost / max(1, sent), 4),  # per record sent
+        "cost_note": "estimated from token counts and list prices",
         "prices_checked": PRICES_CHECKED,
         "agreement": _agreement(answered),
         "what_left_this_machine": {
             "endpoint": run.read_json("config.json")["endpoint"],
             "model": cfg.model,
-            "records_sent": len({r["custom_id"] for r in run.all_results() if _reached_api(r)}),
+            "records_sent": sent,
             "records_sent_for_token_counting": meta_preflight(run),
             "fields_sent": ["text"],
             "inference_geo": cfg.inference_geo or "not set (the API's default for your workspace)",
@@ -724,13 +767,18 @@ def describe_summary(run: RunDir, summary: dict) -> str:
         f"{u['cache_creation_input_tokens']:,} cache writes, {u['output_tokens']:,} output"
     )
     lines.append(
-        f"  cost: ${summary['cost_usd']:.4f} (${summary['cost_per_1000_items_usd']:.2f} per 1,000 items)"
+        f"  cost: ${summary['cost_usd']:.4f} (${summary['cost_per_1000_items_usd']:.2f} per 1,000 records "
+        "sent; an estimate)"
     )
     if a:
+
+        def p(x):
+            return "n/a" if x is None else f"{x:.1%}"
+
         r, sp = a["recall"], a["specificity"]
         lines.append(
-            f"  recall {r[0]:.1%} ({r[1]:.1%}-{r[2]:.1%}), "
-            f"specificity {sp[0]:.1%} ({sp[1]:.1%}-{sp[2]:.1%}), "
+            f"  recall {p(r[0])} ({p(r[1])}-{p(r[2])}), "
+            f"specificity {p(sp[0])} ({p(sp[1])}-{p(sp[2])}), "
             f"{a['unsure']:,} unsure counted as include"
         )
     if summary["retryable"]:
@@ -756,17 +804,24 @@ def export_run(src: str | Path, out: str | Path) -> Path:
     """
     src, out = Path(src), Path(out)
     run = RunDir(src)
-    meta = run.read_json("config.json")
-    if meta is None or not (src / "predictions.csv").exists():
-        raise ValueError(f"{src} is not a finished fieldcheck run")
+    needed = ("config.json", "summary.json", "plan.json", "prompt.txt", "predictions.csv")
+    missing = [name for name in needed if not (src / name).exists()]
+    if missing:
+        raise ValueError(f"{src} is not a finished fieldcheck run (missing {', '.join(missing)})")
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"{out} already exists and isn't empty")
-    out.mkdir(parents=True, exist_ok=True)
+    meta = run.read_json("config.json")
+    final = out
+    out = out.parent / f".{out.name}.partial"  # written in full, then moved into place
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
     cfg = resolve_paths(config_from_meta(meta), src)
     meta["config"]["items"] = os.path.relpath(cfg.items, out.resolve())
     meta["config"]["criteria"] = os.path.relpath(cfg.criteria, out.resolve())
     meta["config"]["out_dir"] = "runs"
     meta["config"]["prompt_version"] = cfg.prompt_version
+    meta["exported"] = True
     copy = RunDir(out)
     copy.write_json("config.json", meta)
     copy.write_json("summary.json", run.read_json("summary.json"))
@@ -782,4 +837,7 @@ def export_run(src: str | Path, out: str | Path) -> Path:
         writer = csv.DictWriter(fh, fieldnames=PREDICTION_FIELDS)
         writer.writeheader()
         writer.writerows(rows)
-    return out
+    if final.exists():
+        final.rmdir()  # empty, checked above
+    out.rename(final)
+    return final
