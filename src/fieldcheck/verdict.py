@@ -256,6 +256,7 @@ class Evidence:
     split: str
     test_positives: int | None = None  # includes in this file's test split, when known
     limited: bool = False  # the run scored a sample (``limit``), not the whole split
+    dev_overlap: int = 0  # test records an earlier dev run already used
 
     def option(self, way: str) -> Option:
         return next(o for o in self.options if o.way == way)
@@ -337,6 +338,11 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
         provisional.append(
             f"This run scored a sample of {ev.total:,} records, not the whole split. Score the whole test "
             "split for the result that counts."
+        )
+    if ev.dev_overlap:
+        provisional.append(
+            f"{ev.dev_overlap:,} of the test records were already used in an earlier dev run of this review, "
+            "so this is not a clean test."
         )
     positives = ev.positives
     if 0 < positives < policy.min_positives:

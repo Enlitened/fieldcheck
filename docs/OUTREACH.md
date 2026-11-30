@@ -1,6 +1,6 @@
-# Outreach: people the project needs
+# Help wanted: people the project needs
 
-Two milestones depend on people, not code. Start these now, because replies take weeks.
+Two milestones depend on people, not code. If you can help with either, please open an issue.
 
 ## 1. Two dual screeners (M5)
 
@@ -16,7 +16,7 @@ Two milestones depend on people, not code. Start these now, because replies take
 
 ## 2. One real researcher (M6)
 
-**Why:** the strongest evidence for the portfolio is one real researcher running fieldcheck on their own data and saying what they learnt.
+**Why:** the strongest test of fieldcheck is one real researcher running it on their own data and saying what they learnt.
 
 **Who:** someone at an Australian or APAC university, research institute or nonprofit who has a completed screening or coding project with their human decisions saved (Covidence, Rayyan or ASReview exports all work).
 

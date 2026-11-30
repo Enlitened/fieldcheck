@@ -153,6 +153,27 @@ def prepare(cfg: RunConfig) -> Prepared:
     return Prepared(cfg, system_prompt, plan, texts, items_sha)
 
 
+def dev_overlap(prepared: Prepared) -> set[str]:
+    """Records this run scores as test that an earlier dev run of the same review already
+    used. That happens when the items file or split settings change between runs, and it
+    means the test result is no longer clean."""
+    cfg = prepared.cfg
+    test_ids = {p.item_id for p in prepared.plan if p.split == "test"}
+    if not test_ids or not cfg.out_dir.exists():
+        return set()
+    seen: set[str] = set()
+    for config in cfg.out_dir.glob("*/config.json"):
+        try:
+            meta = json.loads(config.read_text(encoding="utf-8"))
+            if meta["config"]["name"] != cfg.name:
+                continue
+            plan = json.loads((config.parent / "plan.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, KeyError):
+            continue
+        seen |= {p["item_id"] for p in plan if p.get("split") == "dev"}
+    return test_ids & seen
+
+
 def build_params(cfg: RunConfig, system_prompt: str, text: str) -> dict:
     """One Messages API request. The system prompt is the cached, unchanging prefix."""
     params = {
@@ -270,8 +291,11 @@ class RunDir:
         self.path = Path(path)
 
     @classmethod
-    def create(cls, prepared: Prepared, endpoint: str, preflight_records: int = 0) -> RunDir:
-        """``preflight_records``: how many records' text the cost estimate sent for token counting."""
+    def create(
+        cls, prepared: Prepared, endpoint: str, preflight_records: int = 0, dev_overlap: int = 0
+    ) -> RunDir:
+        """``preflight_records``: how many records' text the cost estimate sent for token counting.
+        ``dev_overlap``: how many of this run's test records an earlier dev run already used."""
         cfg = prepared.cfg
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         base = f"{stamp}-{cfg.name}-{cfg.model.removeprefix('claude-')}-{cfg.split}"
@@ -290,6 +314,7 @@ class RunDir:
                 "items_sha256": prepared.items_sha256,
                 "endpoint": endpoint,
                 "preflight_records": preflight_records,
+                "dev_overlap": dev_overlap,
                 "created": datetime.now().astimezone().isoformat(timespec="seconds"),
                 "versions": {
                     "fieldcheck": __version__,
@@ -347,6 +372,16 @@ class RunDir:
         return {r["custom_id"]: r for r in self.all_results()}
 
 
+def resolve_paths(cfg: RunConfig, run_path: Path) -> RunConfig:
+    """Relative ``items`` and ``criteria`` paths in a run's config.json are relative to
+    the run folder, so a run folder can be shared or committed without a user's home path."""
+    for name in ("items", "criteria"):
+        value = getattr(cfg, name)
+        if not value.is_absolute():
+            setattr(cfg, name, (run_path / value).resolve())
+    return cfg
+
+
 def load_run(path: str | Path, endpoint: str | None = None) -> tuple[RunDir, Prepared]:
     """Reopen a run folder, checking the items file, the prompt and (if given) the API
     endpoint are the ones the run started with."""
@@ -354,7 +389,7 @@ def load_run(path: str | Path, endpoint: str | None = None) -> tuple[RunDir, Pre
     meta = run.read_json("config.json")
     if meta is None:
         raise ValueError(f"{path} is not a fieldcheck run folder (no config.json)")
-    cfg = RunConfig.from_dict(meta["config"])
+    cfg = resolve_paths(RunConfig.from_dict(meta["config"]), run.path)
     plan = [PlannedItem(**p) for p in run.read_json("plan.json")]
     if hashlib.sha256(cfg.items.read_bytes()).hexdigest() != meta["items_sha256"]:
         raise ValueError(f"{cfg.items} has changed since this run started; start a new run instead")

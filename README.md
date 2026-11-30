@@ -15,6 +15,19 @@ It is an **evaluation** tool, not a screening product. It never makes decisions 
 
 > **Status: Milestone 3 of 6.** Data loading, validation, splitting, metrics, the runner (cost preflight, Message Batches, prompt caching, structured answers, resumable runs) and the single-file HTML report with its verdict are built and tested. Model comparison and the failure taxonomy come in M4. See [the roadmap](#roadmap).
 
+![The verdict card from the first real run: "not yet shown". As a cautious filter Claude kept all 16 of the team's includes and would have spared 86% of the reading, but 16 includes are too few to show 95% recall.](docs/verdict.png)
+
+## Try it without an API key
+
+The first real run is committed in [`examples/filges-2018-haiku-dev/`](examples/filges-2018-haiku-dev/) (without the parts that quote publishers' abstracts). Rebuild its report:
+
+```sh
+uv sync
+uv run fieldcheck report examples/filges-2018-haiku-dev --out report.html
+```
+
+Then open `report.html`. A redacted copy is also at [`docs/example-report.html`](docs/example-report.html).
+
 ## Why
 
 People are told "AI can screen your literature / code your survey responses / extract your data". Most teams have no cheap, credible way to check that on their own work, so they either never adopt it or adopt it blindly. fieldcheck makes the honest middle path easy: **measure first, then decide.**
@@ -45,7 +58,7 @@ Before anything is billed, `run` asks to send the prompt and a sample of 20 reco
 - records refusals, truncated answers and malformed output as their own outcomes instead of hiding them, and sends temporary failures (server errors, expired requests) once more.
 - writes everything to `runs/<timestamp>-…/`: config with versions and hashes, the exact prompt, raw responses, `predictions.csv` and `summary.json`. If you stop waiting, `fieldcheck run --resume runs/<folder>` picks the batch up again.
 
-Prompts are tuned on the dev split. `--split test` warns you: score test once, when the prompt is final.
+Prompts are tuned on the dev split. `--split test` warns you: score test once, when the prompt is final. It also checks earlier runs of the same review, and warns (and the report says so) if any test record was already used in a dev run, which happens when the items file changes between runs.
 
 Sign in once with `ant auth login` (or set `ANTHROPIC_API_KEY`).
 
@@ -129,6 +142,8 @@ Full design: [`docs/SPEC.md`](docs/SPEC.md).
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
+
+The tests never call the API: the runner is tested with a fake client, and the report with real run folders made by it. GitHub Actions runs the same checks on every push ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
 
 ## Licence
 

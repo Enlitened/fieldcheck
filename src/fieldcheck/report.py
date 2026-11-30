@@ -50,6 +50,7 @@ from fieldcheck.config import RunConfig
 from fieldcheck.items import load_items, normalise_label
 from fieldcheck.metrics import POSITIVE, Estimate
 from fieldcheck.pricing import PRICES_SOURCE
+from fieldcheck.runner import resolve_paths
 from fieldcheck.splits import stratified_split
 from fieldcheck.verdict import (
     CAUTIOUS,
@@ -121,6 +122,7 @@ class ReportData:
     generated: str = ""
     redacted: bool = False
     test_positives: int | None = None
+    topic: str = ""
 
     @property
     def positives(self) -> int:
@@ -145,6 +147,15 @@ def model_label(model_id: str) -> str:
         version = ".".join(p for p in parts[2:] if p.isdigit() and len(p) < 4)
         return f"Claude {parts[1].capitalize()} {version}".strip()
     return model_id
+
+
+def review_topic(prompt: str) -> str:
+    """The review topic from the prompt's "Review topic:" line, or ""."""
+    for line in prompt.splitlines():
+        if line.startswith("Review topic:"):
+            topic = line.removeprefix("Review topic:").strip()
+            return "" if topic == "(not given)" else topic
+    return ""
 
 
 def shorten_path(value: str, home: str | None = None) -> str:
@@ -350,7 +361,7 @@ def build(
         )
     meta = json.loads(files["config.json"].read_text(encoding="utf-8"))
     summary = json.loads(files["summary.json"].read_text(encoding="utf-8"))
-    cfg = RunConfig.from_dict(meta["config"])
+    cfg = resolve_paths(RunConfig.from_dict(meta["config"]), run_path)
     target = cfg.recall_target if recall_target is None else recall_target
     if second_screener_recall is None:
         second_screener_recall = min(Policy.second_screener_recall, target)
@@ -393,10 +404,17 @@ def build(
     alone = score_scenario(preds, route_to_human=False)
     sweep = threshold_rows(preds)
     baseline = human_baseline(preds, rater2)
-    ev = evidence(preds, cfg.split, test_positives=test_positives, limited=cfg.limit is not None)
+    ev = evidence(
+        preds,
+        cfg.split,
+        test_positives=test_positives,
+        limited=cfg.limit is not None,
+        dev_overlap=meta.get("dev_overlap", 0),
+    )
     no_answer = [p for p in preds if not p.answered]
     config_display = {k: shorten_path(v) if isinstance(v, str) else v for k, v in cfg.to_dict().items()}
     prompt_file = run_path / "prompt.txt"
+    prompt = prompt_file.read_text(encoding="utf-8") if prompt_file.exists() else "(prompt.txt not found)"
     return ReportData(
         run_name=run_path.name,
         cfg=cfg,
@@ -430,12 +448,13 @@ def build(
             prompt_version=meta.get("prompt_version", "unknown"),
         ),
         config_display=config_display,
-        prompt=prompt_file.read_text(encoding="utf-8") if prompt_file.exists() else "(prompt.txt not found)",
+        prompt=prompt,
         file_items=file_items,
         notes=notes,
         generated=datetime.now().astimezone().isoformat(timespec="seconds"),
         redacted=redact,
         test_positives=test_positives,
+        topic=review_topic(prompt),
     )
 
 

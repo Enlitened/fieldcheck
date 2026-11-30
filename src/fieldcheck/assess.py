@@ -160,7 +160,11 @@ def options(
 
 
 def evidence(
-    preds: Sequence[Prediction], split: str, test_positives: int | None = None, limited: bool = False
+    preds: Sequence[Prediction],
+    split: str,
+    test_positives: int | None = None,
+    limited: bool = False,
+    dev_overlap: int = 0,
 ) -> Evidence:
     truth = [p.label for p in preds]
     alone = confusion(truth, [to_binary(p, route_to_human=False) for p in preds])
@@ -173,6 +177,7 @@ def evidence(
         split=split,
         test_positives=test_positives,
         limited=limited,
+        dev_overlap=dev_overlap,
     )
 
 

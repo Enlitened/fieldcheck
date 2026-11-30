@@ -121,6 +121,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             return 1
         estimate = runner.estimate_cost(client, prepared)
         print(runner.describe_estimate(prepared, estimate, endpoint))
+        overlap = runner.dev_overlap(prepared)
+        if overlap:
+            print(
+                f"\nwarning: {len(overlap):,} records in this test split were already used in an earlier dev "
+                "run of this review (the items file or split settings have changed). Their results are not "
+                "a clean test, and the report will say so."
+            )
         if cfg.split != "dev":
             print(
                 f"\nwarning: this run includes the {cfg.split} split. Score the test split once, "
@@ -133,7 +140,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             print("Cancelled. Nothing was sent.")
             return 1
         sampled = min(runner.ESTIMATE_SAMPLE, len(prepared.texts))
-        run = runner.RunDir.create(prepared, endpoint, preflight_records=sampled)
+        run = runner.RunDir.create(prepared, endpoint, preflight_records=sampled, dev_overlap=len(overlap))
         print(f"Run folder: {run.path}")
 
     try:

@@ -10,7 +10,7 @@ A researcher brings a few hundred items they have already judged by hand. fieldc
 
 Researchers and lean nonprofits hear "AI can do your screening/coding/extraction" but have no cheap, credible way to check that claim **on their own data**. Vendor benchmarks don't match their question. Most teams either never adopt the tool or adopt it blindly. fieldcheck makes the honest middle path easy: measure first, then decide.
 
-Portfolio goal: this maps directly to the Applied AI Architect (Beneficial Deployments) responsibilities: *help researchers evaluate Claude on their own questions and data before they rely on it, be plain about its limits, build reusable eval templates.*
+Goal: help researchers and nonprofits evaluate Claude on their own questions and data before they rely on it, be plain about its limits, and leave behind reusable evaluation templates.
 
 ## 3. Users
 
@@ -22,7 +22,7 @@ Portfolio goal: this maps directly to the Applied AI Architect (Beneficial Deplo
 
 ## 4. Scope
 
-### v1 (portfolio MVP): binary screening
+### v1 (MVP): binary screening
 Include/exclude decisions against written criteria. Flagship case study: **title/abstract screening for systematic reviews.**
 
 ### v2: multi-class qualitative coding
@@ -163,7 +163,7 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
 - Tests: metrics checked against hand-computed fixtures; runner tested with a recorded or fake client, so CI makes no live calls.
 - Every run writes `runs/<timestamp>/` with config, raw responses, predictions.csv and report.html, so it can be reproduced and audited.
 
-## 12. Reusable assets (the role asks for these explicitly)
+## 12. Reusable assets
 
 - `templates/screening/`, `templates/qual-coding/`: config, criteria skeleton and governance template that another partner can copy.
 - **Workshop pack:** a 60-minute "Evaluate before you trust" session (slides, a hands-on exercise on a toy dataset, facilitator notes).
@@ -180,7 +180,7 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
 | M5 | Contamination fresh set + dual-label baseline | Gap reported with CIs |
 | M6 | Write-up (blog post), demo video, workshop pack | Published; one real researcher has run it on their own data |
 
-The last line of M6 matters most for the application: one real researcher using it on real data, plus their quote.
+The last line of M6 matters most: one real researcher using it on real data and saying whether it helped.
 
 ## 14. Risks
 
@@ -196,7 +196,7 @@ The last line of M6 matters most for the application: one real researcher using 
 
 1. **Name:** fieldcheck.
 2. **Reviews:** the five in §10.
-3. **People:** recruit 2 dual screeners (M5) and 1 real researcher (M6). This is an outreach task for the author, so start early, and see `docs/OUTREACH.md`.
+3. **People:** recruit 2 dual screeners (M5) and 1 real researcher (M6). Replies take weeks, so this starts early; see `docs/OUTREACH.md`.
 4. **Visibility:** private until M3 (report v1 works end to end), then public. The commit history stays, so the build process is visible.
 
 ## 16. Open questions

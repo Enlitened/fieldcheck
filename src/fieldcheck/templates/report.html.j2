@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fieldcheck report: {{ d.cfg.name }}</title>
+<title>fieldcheck report: {{ d.topic or d.cfg.name }}</title>
 <style>
 :root {
   color-scheme: light;
@@ -68,9 +68,10 @@ pre { background: var(--surface-2); padding: 12px 14px; border-radius: 8px; over
          border-radius: 999px; border: 1px solid var(--critical-line); color: var(--critical);
          background: var(--critical-bg); text-transform: uppercase; }
 .badge.mode { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
-.headline { font-size: 1.2rem; line-height: 1.45; font-weight: 600; margin: 12px 0; }
-.one-line { font-size: 1.05rem; border-left: 4px solid var(--accent); padding: 4px 0 4px 12px;
-            margin: 14px 0; }
+.headline { font-size: 1.02rem; line-height: 1.55; margin: 10px 0 12px; }
+.topic { font-size: 1.15rem; color: var(--ink-2); margin: 0 0 8px; }
+.one-line { font-size: 1.3rem; line-height: 1.4; font-weight: 650; border-left: 4px solid var(--accent);
+            padding: 4px 0 4px 14px; margin: 14px 0; }
 
 .strip-wrap { overflow-x: auto; margin: 14px 0 4px; }
 .strip { width: 100%; min-width: 560px; height: auto; display: block; font-family: var(--sans); }
@@ -115,7 +116,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
 
 @media (max-width: 560px) {
   .verdict { padding: 16px 14px 10px; }
-  .headline { font-size: 1.08rem; }
+  .one-line { font-size: 1.12rem; }
   dl.kv { grid-template-columns: 1fr; gap: 2px; }
   .gloss-col { display: none; }
   .gloss-inline { display: block; }
@@ -143,7 +144,9 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
 {% set v = d.verdict %}
 {% set s = d.summary %}
 <header>
-  <h1>Can we trust Claude here? {{ d.cfg.name }}</h1>
+  <div class="eyebrow">fieldcheck report · {{ d.cfg.name }}</div>
+  <h1>Can we trust Claude here?</h1>
+  {% if d.topic %}<p class="topic">{{ d.topic }}</p>{% endif %}
   <p class="sub">{{ d.model_label }} ({{ d.cfg.effort }} effort) screened {{ d.preds|length }} records from the
     <strong>{{ d.cfg.split }}</strong> split, compared with your team's own decisions.
     Run {{ d.meta.created[:10] }}.</p>
@@ -171,8 +174,8 @@ footer { margin-top: 48px; color: var(--muted); font-size: 0.82rem; }
     <span class="badge mode">{{ v.label }}</span>
     {% if v.is_provisional %}<span class="badge">Provisional</span>{% endif %}
   </div>
+  <p class="one-line">{{ v.one_line }}</p>
   <p class="headline">{{ v.headline }}</p>
-  <p class="one-line"><strong>In one sentence:</strong> “{{ v.one_line }}”</p>
 
   {% if v.checks %}
   <div class="strip-wrap">{{ strip }}</div>

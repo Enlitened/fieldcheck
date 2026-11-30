@@ -67,6 +67,10 @@ class TestPureHelpers:
         assert report.model_label("claude-opus-5-5-20261001") == "Claude Opus 5.5"
         assert report.model_label("something-else") == "something-else"
 
+    def test_review_topic(self):
+        assert report.review_topic("You are screening.\nReview topic: Small classes\n") == "Small classes"
+        assert report.review_topic("Review topic: (not given)") == "" and report.review_topic("") == ""
+
     def test_shorten_path(self):
         assert report.shorten_path("/home/ann/dev/x.csv", home="/home/ann") == "~/dev/x.csv"
         assert report.shorten_path("/data/x.csv", home="/home/ann") == "/data/x.csv"

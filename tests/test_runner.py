@@ -345,3 +345,16 @@ class TestReviewFixes:
 
     def test_undefined_numbers_are_null_in_json(self):
         assert runner._r4(math.nan) is None and runner._r4(0.123456) == 0.1235
+
+
+def test_dev_overlap_finds_test_records_used_in_an_earlier_dev_run(case):
+    client = FakeClient(by_topic)
+    dev_run, _ = start(client, make_cfg(case, split="dev"))
+    test_prepared = runner.prepare(make_cfg(case, split="test"))
+    assert runner.dev_overlap(test_prepared) == set()  # same file, same split: clean
+    # the file changes: dropping rows shrinks each group's dev share, so some dev records move to test
+    lines = (case / "items.csv").read_text(encoding="utf-8").splitlines()
+    (case / "items.csv").write_text("\n".join(lines[:21]) + "\n", encoding="utf-8")
+    moved = runner.dev_overlap(runner.prepare(make_cfg(case, split="test")))
+    dev_ids = {p["item_id"] for p in dev_run.read_json("plan.json")}
+    assert moved and moved <= dev_ids

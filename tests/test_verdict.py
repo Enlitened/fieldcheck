@@ -53,6 +53,7 @@ def evidence(
     to_person=0,
     test_positives=None,
     limited=False,
+    dev_overlap=0,
 ):
     """``sole`` and ``cautious`` are (includes kept, team excludes ruled out). Second mirrors sole."""
     return Evidence(
@@ -68,6 +69,7 @@ def evidence(
         split=split,
         test_positives=test_positives,
         limited=limited,
+        dev_overlap=dev_overlap,
     )
 
 
@@ -298,6 +300,10 @@ class TestDecide:
         ok = dict(sole=(200, 700), cautious=(200, 600), positives=200)
         assert "not a clean test" in decide(evidence(**ok, split="all")).provisional[0]
         assert "scored a sample" in decide(evidence(**ok, limited=True)).provisional[0]
+
+    def test_dev_overlap_makes_a_test_run_provisional(self):
+        v = decide(evidence(sole=(200, 700), cautious=(200, 600), positives=200, dev_overlap=5))
+        assert v.mode == SOLE and "5 of the test records were already used" in v.provisional[0]
 
     def test_unanswered_includes_are_flagged(self):
         v = decide(evidence(sole=(200, 700), cautious=(200, 600), positives=200, unanswered_positives=3))
