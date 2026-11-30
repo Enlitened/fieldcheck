@@ -104,6 +104,17 @@ class TestEstimate:
         text = runner.describe_estimate(prepared, est, ENDPOINT)
         assert "40 (dev 12, test 28; 10 human includes)" in text
         assert "Item ids, human labels and other columns are not sent." in text
+        assert "~300 tokens each (measured on earlier" in text  # Haiku at medium is measured
+
+    def test_says_when_the_output_length_is_only_a_guess(self, case):
+        client = FakeClient()
+        for cfg, words in (
+            (make_cfg(case, effort="max"), "a guess"),
+            (make_cfg(case, output_tokens_guess=999), "your setting"),
+        ):
+            prepared = runner.prepare(cfg)
+            est = runner.estimate_cost(client, prepared, sample_size=2)
+            assert words in runner.describe_estimate(prepared, est, ENDPOINT)
 
 
 class TestBatchRun:
@@ -393,6 +404,19 @@ def test_rescoring_a_test_split_is_flagged(case):
     assert dev_used == set() and test_used == {p.item_id for p in prepared.plan}
 
 
+def test_another_model_on_the_same_frozen_prompt_is_not_a_rescore(case):
+    client = FakeClient(by_topic)
+    run, prepared = start(client, make_cfg(case, split="test"))
+    runner.execute(client, run, prepared, echo=no_sleep, sleep=no_sleep)
+    other = runner.prepare(make_cfg(case, split="test", model="claude-sonnet-5-5"))
+    assert runner.earlier_exposure(other) == (set(), set())
+    # a different prompt is not clean, whichever model scored it first
+    changed = runner.prepare(
+        make_cfg(case, split="test", model="claude-sonnet-5-5", prompt_version="screening-v1")
+    )
+    assert runner.earlier_exposure(changed)[1] == {p.item_id for p in prepared.plan}
+
+
 def test_append_repairs_a_cut_off_line_first(case):
     client = FakeClient(by_topic)
     run, prepared = start(client, make_cfg(case, limit=3))
@@ -431,3 +455,23 @@ def test_cost_uses_the_serving_model(case):
     usage = runner.Usage(input_tokens=50, cache_read_input_tokens=600, output_tokens=200)
     expected = 2 * runner.cost_usd("claude-opus-5-5", usage, batch=True)
     assert summary["cost_usd"] == round(expected, 4)
+
+
+def test_stability_runs_rescore_a_fixed_tenth_of_each_label(case):
+    main = runner.prepare(make_cfg(case, split="test"))
+    sub = runner.prepare(make_cfg(case, split="test", purpose="stability"))
+    other = runner.prepare(make_cfg(case, split="test", purpose="stability", model="claude-opus-5-5"))
+    ids = [p.item_id for p in sub.plan]
+    assert ids == [p.item_id for p in other.plan]  # same records for every model
+    assert set(ids) < {p.item_id for p in main.plan}
+    for label in ("include", "exclude"):
+        group = sum(p.label == label for p in main.plan)
+        assert sum(p.label == label for p in sub.plan) == max(1, round(0.1 * group))
+    run = runner.RunDir.create(sub, ENDPOINT)
+    assert run.path.name.endswith("-test-stability")
+    assert run.read_json("config.json")["config"]["purpose"] == "stability"
+
+
+def test_purpose_is_checked(case):
+    with pytest.raises(ValueError, match="purpose"):
+        make_cfg(case, purpose="vibes")

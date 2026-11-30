@@ -36,7 +36,7 @@ import anthropic
 
 from fieldcheck import __version__
 from fieldcheck.assess import is_fallback
-from fieldcheck.config import RunConfig
+from fieldcheck.config import STABILITY_FRACTION, RunConfig, default_output_tokens
 from fieldcheck.items import Item, load_items
 from fieldcheck.metrics import (
     POSITIVE,
@@ -126,6 +126,8 @@ def select_items(cfg: RunConfig, items: list[Item]) -> list[tuple[Item, str]]:
     dev, test = stratified_split(items, cfg.dev_fraction, cfg.split_seed)
     tagged = {"dev": [(i, "dev") for i in dev], "test": [(i, "test") for i in test]}
     chosen = tagged["dev"] + tagged["test"] if cfg.split == "all" else tagged[cfg.split]
+    if cfg.purpose == "stability":
+        chosen = stability_subset(chosen, cfg.split_seed)
     if cfg.limit is not None and cfg.limit < len(chosen):
         # Salted differently from the split, which ranks by the same hash: otherwise a limited
         # ``split: all`` run would take only the lowest-ranked items, which are the dev split.
@@ -134,6 +136,20 @@ def select_items(cfg: RunConfig, items: list[Item]) -> list[tuple[Item, str]]:
         chosen = [t for t in chosen if t[0].id in keep]
     order = {item.id: n for n, item in enumerate(items)}
     return sorted(chosen, key=lambda t: order[t[0].id])
+
+
+def stability_subset(chosen: list[tuple[Item, str]], seed: str) -> list[tuple[Item, str]]:
+    """A fixed ``STABILITY_FRACTION`` of each label group (at least one record per group).
+
+    It depends only on the seed and the item ids, so every model and every rerun gets
+    the same records.
+    """
+    salt = f"{seed}:stability"
+    keep: set[str] = set()
+    for label in sorted({i.label for i, _ in chosen}):
+        group = sorted((i.id for i, _ in chosen if i.label == label), key=lambda x: _rank(salt, x))
+        keep |= set(group[: max(1, round(STABILITY_FRACTION * len(group)))])
+    return [t for t in chosen if t[0].id in keep]
 
 
 def prepare(cfg: RunConfig) -> Prepared:
@@ -164,12 +180,17 @@ def _sent_items(folder: Path) -> dict[str, str]:
 
 def earlier_exposure(prepared: Prepared) -> tuple[set[str], set[str]]:
     """This run's test records that earlier runs of the same review already sent:
-    ``(used in a dev run, scored in a test run)``.
+    ``(used in a dev run, already scored in a test run)``.
 
-    Either means the test result is not clean. It looks at run folders with the same
-    review name in the same ``out_dir``; runs kept elsewhere aren't seen.
+    Either means the test result is not clean. A test record counts as already scored
+    when an earlier test run used the same model (a second score of the same thing) or a
+    different prompt (the prompt may have changed after its test result was seen). A
+    different model with the same frozen prompt is a planned comparison, not a re-score.
+    It looks at run folders with the same review name in the same ``out_dir``; runs kept
+    elsewhere aren't seen.
     """
     cfg = prepared.cfg
+    sha = prompt_sha256(prepared.system_prompt)
     test_ids = {p.item_id for p in prepared.plan if p.split == "test"}
     dev_used: set[str] = set()
     test_used: set[str] = set()
@@ -180,11 +201,14 @@ def earlier_exposure(prepared: Prepared) -> tuple[set[str], set[str]]:
             meta = json.loads(config.read_text(encoding="utf-8"))
             if meta["config"]["name"] != cfg.name:
                 continue
+            same_model = meta["config"].get("model") == cfg.model
+            same_prompt = meta.get("prompt_sha256") == sha
             sent = _sent_items(config.parent)
         except (OSError, ValueError, KeyError):
             continue
         dev_used |= {i for i, split in sent.items() if split == "dev"}
-        test_used |= {i for i, split in sent.items() if split == "test"}
+        if same_model or not same_prompt:
+            test_used |= {i for i, split in sent.items() if split == "test"}
     return test_ids & dev_used, test_ids & test_used
 
 
@@ -232,9 +256,10 @@ def estimate_cost(client, prepared: Prepared, sample_size: int = ESTIMATE_SAMPLE
 
     Input tokens are counted exactly for the fixed prompt and for a sample of records,
     then scaled by text length. Output tokens can't be counted in advance, so the
-    estimate uses ``output_tokens_guess``. The worst case assumes every answer runs to
-    ``max_tokens`` with no cache hits; it is still scaled from a sample, so it is an
-    estimate, not an enforced limit, and retries add to it.
+    estimate uses ``output_tokens_guess`` (measured per model where fieldcheck has runs).
+    The worst case assumes every answer runs to ``max_tokens`` with no cache hits; it is
+    still scaled from a sample, so it is an estimate, not an enforced limit, and retries
+    add to it.
     """
     cfg, texts = prepared.cfg, list(prepared.texts.values())
     n = len(texts)
@@ -271,6 +296,15 @@ def estimate_cost(client, prepared: Prepared, sample_size: int = ESTIMATE_SAMPLE
     )
 
 
+def _output_source(cfg: RunConfig) -> str:
+    tokens, measured = default_output_tokens(cfg.model, cfg.effort)
+    if cfg.output_tokens_guess != tokens:
+        return "your setting output_tokens_guess"
+    if measured:
+        return "measured on earlier abstract-screening runs with this model and effort, rounded up"
+    return "a guess: thinking can't be counted in advance, and this model and effort haven't been measured"
+
+
 def describe_estimate(prepared: Prepared, est: CostEstimate, endpoint: str) -> str:
     cfg = prepared.cfg
     splits = Counter(p.split for p in prepared.plan)
@@ -289,8 +323,7 @@ def describe_estimate(prepared: Prepared, est: CostEstimate, endpoint: str) -> s
         f"  model:          {cfg.model}, effort {cfg.effort}, {how}{geo}",
         f"  fixed prompt:   {est.prefix_tokens:,} tokens per request, {cache}",
         f"  record text:    ~{est.record_tokens:,} tokens in total",
-        f"  answers:        ~{est.output_tokens_per_item:,} tokens each (a guess: thinking can't be "
-        "counted in advance)",
+        f"  answers:        ~{est.output_tokens_per_item:,} tokens each ({_output_source(cfg)})",
         f"  estimated cost: ${est.estimate_usd:,.2f}",
         f"  worst case:     ~${est.ceiling_usd:,.2f} (no cache hits and every answer at "
         f"max_tokens {cfg.max_tokens:,}; scaled from a sample, not enforced)",
@@ -323,6 +356,8 @@ class RunDir:
         cfg = prepared.cfg
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         base = f"{stamp}-{cfg.name}-{cfg.model.removeprefix('claude-')}-{cfg.split}"
+        if cfg.purpose != "main":
+            base += f"-{cfg.purpose}"
         path, n = cfg.out_dir / base, 1
         while path.exists():
             n += 1

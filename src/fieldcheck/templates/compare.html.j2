@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fieldcheck model comparison</title>
+<style>
+{% include "_style.css" %}
+:root { --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; }
+}
+:root[data-theme="dark"] { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; }
+main.wide { max-width: 1000px; }
+.chart-wrap { overflow-x: auto; margin: 14px 0 4px; }
+.chart { width: 100%; min-width: 640px; height: auto; display: block; font-family: var(--sans); }
+.chart .panel { fill: none; stroke: var(--line); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font-size: 11px; }
+.chart .panel-title { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.chart .bar-line { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.chart .ci { stroke-width: 2; stroke-linecap: round; opacity: .6; }
+.chart .dot { stroke: var(--bg); stroke-width: 2; }
+.chart .hit { fill: transparent; }
+.chart .mark:hover .ci { opacity: 1; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.9rem; margin: 6px 0; }
+.legend .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
+               vertical-align: middle; }
+.pill { font-size: 0.75rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line);
+        color: var(--ink-2); white-space: nowrap; }
+td.best { font-weight: 650; }
+</style>
+</head>
+<body>
+<main class="wide">
+<header>
+  <div class="eyebrow">fieldcheck · model comparison</div>
+  <h1>Does the cheaper model do the job?</h1>
+  <p class="sub">{{ c.models|length }} models screened the same frozen test splits of {{ c.reviews|length }}
+    reviews, with the same prompt and effort, through Message Batches. Each test split was scored once per model.</p>
+  {% if c.redacted %}<p class="small">This copy leaves out abstracts and Claude's written reasons. It keeps titles, the criteria Claude said each record fails, the team's labels and the failure codes.</p>
+  {% else %}<p class="small">This page contains record text and the team's labels. Share it as you would the data.</p>{% endif %}
+</header>
+{% for note in c.notes %}<div class="banner warn"><strong>Note.</strong> {{ note }}</div>{% endfor %}
+
+<h2>In short</h2>
+<p>For each review: the most trusting way of working any model's evidence supports, and the cheapest model that got there.
+  The same rules as the per-run reports apply, so "provisional" and "not yet shown" mean what they mean there.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Review</th><th>Best verdict reached</th><th>Cheapest model that reached it</th><th>Also reached by</th></tr></thead>
+  <tbody>
+  {% for r in c.reviews %}{% set best, who = c.best(r) %}
+    <tr><td>{{ r }}</td><td>{{ mode_labels[best] }}</td><td>{{ who[0]|model }}</td>
+      <td>{% for m in who[1:] %}{{ m|model }}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Each model, {{ "all reviews" if c.common == c.reviews else "the reviews every model ran" }} together</h2>
+<p>"Kept" is the share of the team's includes still in play when a person checks the records Claude marks unsure.
+  Added up over {{ c.common|join(", ") }}, so the bigger reviews weigh more. The verdicts, per review, are below.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Model</th><th>Records</th><th>Kept: includes + unsures</th><th>Kept: includes only</th>
+    <th>Excludes ruled out</th><th>Output tokens per record</th><th>Cost</th><th>Per 1,000 records</th><th>Answered by</th></tr></thead>
+  <tbody>
+  {% for t in c.totals %}
+    <tr><td>{{ t.model|model }}</td><td class="num">{{ "{:,}".format(t.records) }}</td>
+      <td class="num">{{ t.recall|est }}</td><td class="num">{{ t.recall_alone|est }}</td>
+      <td class="num">{{ t.screen_out.value|pct }}</td><td class="num">{{ "{:,.0f}".format(t.output_tokens) }}</td>
+      <td class="num">{{ t.cost|money }}</td><td class="num">{{ t.cost_per_1000|money }}</td>
+      <td class="small">{% for m, n in t.served_by.most_common() %}<code>{{ m }}</code> ({{ "{:,}".format(n) }}){% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="small">Prompt v2 says an exclude Claude would rate 3 of 5 or lower should be "unsure" instead.
+  {% for t in c.totals %}{{ t.model|model }} broke that rule on {{ t.low_confidence_excludes }} of its {{ "{:,}".format(t.excludes) }} excludes{% if not loop.last %}; {% else %}.{% endif %}{% endfor %}</p>
+<p class="small">"Answered by" is the model named in each answer. Message Batches don't use server-side fallbacks, so it should always be the model asked for.</p>
+
+<h2>Cost against includes kept</h2>
+<div class="legend" aria-hidden="true">
+{% for m in c.models %}<span><span class="key" style="background: var(--series-{{ loop.index }})"></span>{{ m|model }}</span>{% endfor %}
+  <span class="small">Dashed line: 95% kept. Lines through the dots: 95% intervals.</span>
+</div>
+<div class="chart-wrap">{{ chart }}</div>
+
+<h2>Per review</h2>
+{% for r in c.reviews %}
+<h3>{{ r }}</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Model</th><th>Includes</th><th>Kept: includes + unsures</th><th>Kept: includes only</th>
+    <th>Cautious filter kept</th><th>Excludes ruled out</th><th>WSS@95</th><th>Per 1,000 records</th><th>Verdict</th></tr></thead>
+  <tbody>
+  {% for m in c.models %}{% set res = c.result(r, m) %}
+    {% if res %}{% set d = res.data %}{% set ev = d.evidence %}
+    <tr><td>{{ m|model }}</td><td class="num">{{ d.positives }}</td>
+      <td class="num">{{ ev.option(SOLE).recall|near(d.policy.recall_target) }}</td>
+      <td class="num">{{ ev.recall_alone|est }}</td>
+      <td class="num">{{ ev.option(CAUTIOUS).recall|near(d.policy.recall_target) }}</td>
+      <td class="num">{{ ev.option(SOLE).screen_out|pct }}</td>
+      <td class="num">{{ d.wss|pct }}</td>
+      <td class="num">{{ res.cost_per_1000|money }}</td>
+      <td>{{ d.verdict.label }}{% if d.verdict.is_provisional %} <span class="pill">provisional</span>{% endif %}</td></tr>
+    {% else %}
+    <tr><td>{{ m|model }}</td><td colspan="8" class="muted">Not run on this review.</td></tr>
+    {% endif %}
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endfor %}
+<p class="small">The verdict follows the same rules as each run's own report: a way of working is named only when the low end of
+  recall's 95% interval clears its bar. "Provisional" here means fewer than 30 includes or no second human's labels.</p>
+
+<h2>Same records, two models</h2>
+<p>Each pair of models scored the same includes. Only the includes one model kept and the other dropped say which is better.
+  McNemar's exact test asks whether that split is lopsided enough not to be chance. A large p-value means "no clear
+  difference on these records", not "the same".</p>
+{% for pooled, per in c.pairs %}
+<h3>{{ pooled.model_a|model }} against {{ pooled.model_b|model }}</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Review</th><th>Includes</th><th>Both kept</th><th>Only {{ pooled.model_a|model }}</th>
+    <th>Only {{ pooled.model_b|model }}</th><th>Neither</th><th>McNemar</th></tr></thead>
+  <tbody>
+  {% for r, p in per %}
+    <tr><td>{{ r }}</td><td class="num">{{ p.records }}</td><td class="num">{{ p.both }}</td><td class="num">{{ p.only_a }}</td>
+      <td class="num">{{ p.only_b }}</td><td class="num">{{ p.neither }}</td><td class="num">{{ p.p_value|p_value }}</td></tr>
+  {% endfor %}
+    <tr class="highlight"><td><strong>All reviews</strong></td><td class="num">{{ pooled.records }}</td><td class="num">{{ pooled.both }}</td>
+      <td class="num">{{ pooled.only_a }}</td><td class="num">{{ pooled.only_b }}</td><td class="num">{{ pooled.neither }}</td>
+      <td class="num">{{ pooled.p_value|p_value }}</td></tr>
+  </tbody>
+</table></div>
+{% endfor %}
+<p class="small">Five reviews and three model pairs make many tests. Read single-review p-values as a guide, not proof.</p>
+
+<h2>Why Claude missed includes</h2>
+{% if not c.codes %}
+<p class="muted">No failure codes were given (<code>--codes FILE</code>).</p>
+{% else %}
+{% set ch = check %}
+<p>Every record the team included and a model excluded is coded with one failure type, tried in the order below, and the
+  part of the criteria it turned on. <strong>The codes were proposed by Claude</strong> (Claude Opus 5.5, reading each record, the
+  criteria and the model's stated reason). {{ ch[0] }} of {{ ch[2] }} codes were checked by a person{% if ch[0] %}, who agreed with
+  {{ ch[1] }} and changed {{ ch[0] - ch[1] }}{% endif %}. The codes are in a CSV file anyone can review.</p>
+{% if c.second_pass %}{% set a = c.second_pass %}
+<h3>A blind second pass</h3>
+<p>A person still has to check these codes. Meanwhile, a separate Claude session that never saw them coded a random sample of
+  {{ a.records }} records, drawn within each failure type, from the same definitions. It chose the same failure type for
+  {{ a.failure }} of {{ a.records }} (Cohen's κ {{ a.kappa|kappa }}), the same criterion for {{ a.criterion }}, and both for {{ a.both }}.
+  This measures how consistently the definitions can be applied. It does not show the codes are right: both passes are Claude.</p>
+{% if a.differ %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Record</th><th>First code</th><th>Second pass</th><th>Second pass's reason</th></tr></thead>
+  <tbody>
+  {% for f, s in a.differ %}
+    <tr><td>{{ f.review }} {{ f.item_id }}</td>
+      <td>{{ failure_types[f.failure][0] }} · {{ criteria[f.criterion] }}</td>
+      <td>{{ failure_types[s.failure][0] }} · {{ criteria[s.criterion] }}{% if s.confidence %} ({{ s.confidence }} confidence){% endif %}</td>
+      <td class="gloss">{{ s.note }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endif %}
+{% if c.coverage and not c.coverage.complete %}
+<div class="banner warn"><strong>Incomplete.</strong> {{ c.coverage.uncoded|length }} missed includes have no code{% if c.coverage.stale %}, and {{ c.coverage.stale|length }} codes point at records that aren't misses in these runs{% endif %}.</div>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Failure type</th>{% for m in c.models %}<th>{{ m|model }}</th>{% endfor %}<th>What it means</th></tr></thead>
+  <tbody>
+  {% for key, (label, defn) in failure_types.items() %}
+    <tr><td><strong>{{ label }}</strong></td>
+      {% for m in c.models %}<td class="num">{{ c.tallies.get(m, {}).get(key, 0) }}</td>{% endfor %}
+      <td class="gloss">{{ defn }}</td></tr>
+  {% endfor %}
+    <tr class="highlight"><td>All missed includes</td>
+      {% for m in c.models %}<td class="num">{{ c.tallies.get(m, {}).values()|sum }}</td>{% endfor %}<td></td></tr>
+  </tbody>
+</table></div>
+<h3>Which part of the criteria</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Criterion</th>{% for m in c.models %}<th>{{ m|model }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for key, label in criteria.items() %}
+    <tr><td>{{ label }}</td>{% for m in c.models %}<td class="num">{{ c.criteria_tallies.get(m, {}).get(key, 0) }}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% for key, (label, defn) in failure_types.items() %}
+<h3>{{ label }}: examples</h3>
+{% set exs = c.examples.get(key, []) %}
+{% if not exs %}<p class="muted">None coded.</p>{% endif %}
+{% for ex in exs %}
+  <div class="item">
+    <div class="title">{{ ex.title or "(title not available: download the records to see it)" }}</div>
+    <div class="meta">{{ ex.code.review }} · record {{ ex.code.item_id }} · missed by {{ ex.code.model|model }}, confidence {{ ex.pred.confidence }} of 5 · criterion: {{ criteria[ex.code.criterion] }}{% if ex.code.checked %} · checked by a person{% endif %}</div>
+    <p><strong>Why it was coded this way:</strong> {{ ex.code.note }}</p>
+    {% if ex.pred.criteria_failed %}<p class="small"><strong>Criteria the model said it fails:</strong> {{ ex.pred.criteria_failed|join("; ") }}</p>{% endif %}
+    {% if not c.redacted and ex.pred.rationale %}<blockquote>{{ ex.pred.rationale }}</blockquote>{% endif %}
+  </div>
+{% endfor %}
+{% endfor %}
+{% endif %}
+
+<h2>Same model, same records, asked again</h2>
+{% if not c.stability %}
+<p class="muted">No stability reruns were given.</p>
+{% else %}
+<p>A fixed 10% of each test split (chosen by label, the same records for every model) was scored again. With the main run,
+  each record has {{ (c.stability.values()|first)[0].runs }} answers. A record "flips" when its answers differ. Changes in
+  confidence alone don't count.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Model</th><th>Records</th><th>Any change of answer</th><th>Changed whether it is kept</th>
+    <th>Includes whose "kept" changed</th><th>Flips: unsure or not fully confident</th><th>Flips: confidence 5</th></tr></thead>
+  <tbody>
+  {% for m, (s, covered) in c.stability.items() %}{% set low, sure = clustering[m] %}
+    <tr><td>{{ m|model }}</td><td class="num">{{ s.decision.total }}</td>
+      <td class="num">{{ s.decision|est }}</td><td class="num">{{ s.kept|est }}</td>
+      <td class="num">{{ s.includes_kept.successes }} of {{ s.includes_kept.total }}</td>
+      <td class="num">{{ low.flipped }} of {{ low.records }}</td><td class="num">{{ sure.flipped }} of {{ sure.records }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% for m, (s, covered) in c.stability.items() %}
+<details><summary>{{ m|model }}: flips by first answer, and the records that flipped</summary>
+<div class="table-wrap"><table>
+  <thead><tr><th>First answer</th><th>Records</th><th>Flipped</th></tr></thead>
+  <tbody>{% for b in s.by_band %}<tr><td>{{ b.band }}</td><td class="num">{{ b.records }}</td><td class="num">{{ b.flipped }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<ul>
+{% for row in s.examples %}
+  <li>{{ row[0].id }} (team: {{ row[0].label }}): {% for p in row %}{{ p.decision or "no answer" }}{% if p.confidence %} {{ p.confidence }}{% endif %}{% if not loop.last %} → {% endif %}{% endfor %}</li>
+{% endfor %}
+</ul>
+<p class="small">Reviews covered: {{ covered|join(", ") }}.</p>
+</details>
+{% endfor %}
+{% endif %}
+
+<h2>Limitations</h2>
+<ul>
+  <li><strong>One score per model per review.</strong> The stability reruns show how much a single score can move.</li>
+  <li><strong>Few includes on three reviews.</strong> Filges_2018, Mejean_2024 and Butink_2023 have 38–67 includes in their test splits,
+    so differences of a few records are within chance.</li>
+  <li><strong>One prompt, one effort level.</strong> The prompt was tuned on dev splits with Claude Haiku 5.5 and frozen. A prompt tuned on
+    another model might do better with it. Effort was medium for every model.</li>
+  <li><strong>Public reviews.</strong> All five reviews are public, so any model may have seen them in training.</li>
+  <li><strong>The team's labels are the reference.</strong> They are one team's title-and-abstract decisions, without a second screener's labels.
+    Some "misses" may be label questions; the failure taxonomy counts those it can see.</li>
+  <li><strong>Costs are estimates</strong> from token counts and list prices (<a href="{{ prices_source }}">{{ prices_source }}</a>), at Message Batches' half price.</li>
+</ul>
+
+<footer>Made by fieldcheck {{ fieldcheck_version }} on {{ c.generated }} from {{ c.results|length }} main runs
+  {%- set n_stab = c.stability|length %}{% if n_stab %} and stability reruns for {{ n_stab }} models{% endif %}.</footer>
+</main>
+</body>
+</html>

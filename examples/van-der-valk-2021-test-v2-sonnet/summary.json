@@ -1,0 +1,49 @@
+{
+  "items": 253,
+  "statuses": {
+    "ok": 253
+  },
+  "retryable": 0,
+  "served_by_other_model": 0,
+  "usage": {
+    "input_tokens": 173578,
+    "cache_creation_input_tokens": 1040,
+    "cache_read_input_tokens": 262080,
+    "output_tokens": 32324
+  },
+  "cost_usd": 0.3496,
+  "cost_per_1000_items_usd": 1.3818,
+  "cost_note": "estimated from token counts and list prices",
+  "prices_checked": "2026-11-30",
+  "agreement": {
+    "answered": 253,
+    "unsure": 17,
+    "confusion": {
+      "tp": 103,
+      "fp": 16,
+      "tn": 125,
+      "fn": 9
+    },
+    "recall": [
+      0.9196,
+      0.8543,
+      0.9571
+    ],
+    "specificity": [
+      0.8865,
+      0.8236,
+      0.9289
+    ],
+    "note": "unsure counted as include; 95% Wilson intervals"
+  },
+  "what_left_this_machine": {
+    "endpoint": "https://api.anthropic.com",
+    "model": "claude-sonnet-5-5",
+    "records_sent": 253,
+    "records_sent_for_token_counting": 20,
+    "fields_sent": [
+      "text"
+    ],
+    "inference_geo": "not set (the API's default for your workspace)"
+  }
+}

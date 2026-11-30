@@ -128,6 +128,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             "split": args.split,
             "limit": args.limit,
             "mode": args.mode,
+            "purpose": "stability" if args.stability else None,
         }
         cfg = load_config(args.config, overrides)
         prepared = runner.prepare(cfg)
@@ -138,7 +139,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         estimate = runner.estimate_cost(client, prepared)
         print(runner.describe_estimate(prepared, estimate, endpoint))
         overlap, reused = runner.earlier_exposure(prepared)
-        if reused:
+        if cfg.purpose == "stability":
+            print(
+                f"\nThis is a stability rerun: it scores the same fixed {len(prepared.plan):,} records again "
+                "to measure how often answers change. It is reported apart from the main results."
+            )
+        elif reused:
             print(
                 f"\nwarning: {len(reused):,} records in this test split were already scored in an earlier "
                 "test run of this review. Score the test split once: a second score is not a fresh test, "
@@ -150,7 +156,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 "run of this review (the items file or split settings have changed). Their results are not "
                 "a clean test, and the report will say so."
             )
-        if cfg.split != "dev":
+        if cfg.split != "dev" and cfg.purpose == "main":
             print(
                 f"\nwarning: this run includes the {cfg.split} split. Score the test split once, "
                 "after the prompt is final, or the test result no longer means anything."
@@ -226,6 +232,34 @@ def cmd_table(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_compare(args: argparse.Namespace) -> int:
+    from fieldcheck import comparison
+
+    try:
+        path, c = comparison.write_comparison(
+            args.run_folders,
+            out=args.out,
+            codes_path=args.codes,
+            redact=args.redact,
+            second_pass_path=args.second_pass,
+        )
+    except (OSError, ValueError) as err:
+        print(f"error: {err}")
+        return 1
+    print(f"Compared {len(c.models)} models on {len(c.reviews)} reviews ({len(c.results)} main runs).")
+    for t in c.totals:
+        print(
+            f"  {t.model}: kept {t.recall.successes}/{t.recall.total} includes with unsure checked, "
+            f"${t.cost_per_1000:.2f} per 1,000 records"
+        )
+    if c.coverage and not c.coverage.complete:
+        print(f"warning: {len(c.coverage.uncoded)} missed includes have no failure code")
+    for note in c.notes:
+        print(f"note: {note}")
+    print(f"Page: {path}")
+    return 0
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     from fieldcheck import runner
 
@@ -265,6 +299,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--split", choices=SPLITS, help="dev (default), test or all")
     r.add_argument("--limit", type=int, help="send only this many items (a trial run)")
     r.add_argument("--mode", choices=MODES, help="batch (half price, default) or sync (direct calls)")
+    r.add_argument(
+        "--stability",
+        action="store_true",
+        help="re-score a fixed 10%% of the split (stratified by label) to measure how often answers change",
+    )
     r.add_argument("--dry-run", action="store_true", help="show the cost estimate and stop")
     r.add_argument("--yes", action="store_true", help="don't ask before counting tokens or sending")
     r.set_defaults(func=cmd_run)
@@ -295,6 +334,21 @@ def build_parser() -> argparse.ArgumentParser:
     tab = sub.add_parser("table", help="print a markdown table of headline results across run folders")
     tab.add_argument("run_folders", nargs="+", help="one or more run folders")
     tab.set_defaults(func=cmd_table)
+
+    cmp = sub.add_parser("compare", help="one page comparing models across reviews, from finished runs")
+    cmp.add_argument("run_folders", nargs="+", help="main test runs, plus any --stability reruns")
+    cmp.add_argument("--codes", help="failure codes CSV for the missed includes (see docs/TAXONOMY.md)")
+    cmp.add_argument(
+        "--second-pass", help="a second coder's blind codes for a sample of records, to show agreement"
+    )
+    cmp.add_argument("--out", default="compare.html", help="where to write the page (default compare.html)")
+    cmp.add_argument(
+        "--redact",
+        action="store_true",
+        default=None,
+        help="leave out Claude's written reasons (on by default for exported copies)",
+    )
+    cmp.set_defaults(func=cmd_compare)
 
     exp = sub.add_parser("export", help="copy a run to share, without anything that quotes record text")
     exp.add_argument("run_folder")

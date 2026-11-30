@@ -13,10 +13,30 @@ from fieldcheck.screening import PROMPT_VERSION, PROMPTS
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 SPLITS = ("dev", "test", "all")
 MODES = ("batch", "sync")
+PURPOSES = ("main", "stability")  # a stability run re-scores a fixed subset to measure flips
+STABILITY_FRACTION = 0.1  # share of each label group a stability run re-scores
 
 # Output tokens can't be counted before a run (they include Claude's thinking), so the
-# cost estimate assumes this many per item. A run reports what was actually used.
+# cost estimate assumes a number per item. A run reports what was actually used.
+#
+# Measured: mean output tokens per record screening titles and abstracts with prompt
+# screening-v2, through Message Batches, on the five case-study test splits (M4). Each
+# value is the highest per-review mean, rounded up to the next 50, so the estimate errs
+# high. They describe abstract screening; much longer records would need more.
+MEASURED_OUTPUT_TOKENS = {
+    ("claude-haiku-5-5", "medium"): 300,  # per-review means 187-284 (dev runs 178-221)
+    ("claude-sonnet-5-5", "medium"): 200,  # per-review means 128-174
+    ("claude-opus-5-5", "medium"): 250,  # per-review means 154-222
+}
+# Settings with no measurement fall back to this guess by effort.
 OUTPUT_TOKENS_GUESS = {"low": 300, "medium": 700, "high": 1500, "xhigh": 2500, "max": 4000}
+
+
+def default_output_tokens(model: str, effort: str) -> tuple[int, bool]:
+    """``(tokens per record, measured?)`` for the cost estimate."""
+    if (model, effort) in MEASURED_OUTPUT_TOKENS:
+        return MEASURED_OUTPUT_TOKENS[(model, effort)], True
+    return OUTPUT_TOKENS_GUESS[effort], False
 
 
 @dataclass
@@ -36,6 +56,7 @@ class RunConfig:
     output_tokens_guess: int | None = None
     recall_target: float = 0.95  # the report's verdict compares recall's low end with this
     prompt_version: str = PROMPT_VERSION
+    purpose: str = "main"
     out_dir: Path = field(default=Path("runs"))
 
     def __post_init__(self) -> None:
@@ -61,12 +82,14 @@ class RunConfig:
             )
         if not 0 < self.recall_target < 1:
             problems.append("recall_target must be between 0 and 1, for example 0.95")
+        if self.purpose not in PURPOSES:
+            problems.append(f"purpose must be one of {', '.join(PURPOSES)}, not {self.purpose!r}")
         if self.inference_geo not in (None, "global", "us"):
             problems.append("inference_geo must be global or us")
         if problems:
             raise ValueError("; ".join(problems))
         if self.output_tokens_guess is None:
-            self.output_tokens_guess = OUTPUT_TOKENS_GUESS[self.effort]
+            self.output_tokens_guess = default_output_tokens(self.model, self.effort)[0]
 
     def to_dict(self) -> dict:
         return {k: str(v) if isinstance(v, Path) else v for k, v in asdict(self).items()}

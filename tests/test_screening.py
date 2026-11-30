@@ -130,7 +130,16 @@ class TestConfig:
         assert cfg.items == (tmp_path / "data" / "items.csv").resolve()
         assert cfg.criteria == (tmp_path / "case" / "criteria.md").resolve()
         assert cfg.name == "case"
-        assert cfg.output_tokens_guess == 700  # medium effort
+        assert cfg.output_tokens_guess == 300  # measured for Claude Haiku 5.5 at medium effort
+
+    def test_output_guess_is_measured_where_known(self, tmp_path):
+        from fieldcheck.config import MEASURED_OUTPUT_TOKENS, OUTPUT_TOKENS_GUESS, default_output_tokens
+
+        assert default_output_tokens("claude-haiku-5-5", "medium") == (300, True)
+        assert default_output_tokens("claude-haiku-5-5", "max") == (OUTPUT_TOKENS_GUESS["max"], False)
+        assert all(v % 50 == 0 for v in MEASURED_OUTPUT_TOKENS.values())  # rounded up, so it errs high
+        p = self.write(tmp_path, "items: i.csv\ncriteria: c.md\noutput_tokens_guess: 999\n")
+        assert load_config(p).output_tokens_guess == 999  # a setting still wins
 
     def test_overrides_win_and_none_is_ignored(self, tmp_path):
         p = self.write(tmp_path, "items: i.csv\ncriteria: c.md\neffort: low\n")

@@ -1,0 +1,152 @@
+[
+  {
+    "custom_id": "i00001",
+    "item_id": "W1995192924",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00002",
+    "item_id": "W2129029559",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00003",
+    "item_id": "W2141910921",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00004",
+    "item_id": "W2593694708",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00005",
+    "item_id": "W2617945716",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00006",
+    "item_id": "W2793272697",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00007",
+    "item_id": "W2799495213",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00008",
+    "item_id": "W2800929313",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00009",
+    "item_id": "W2808075516",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00010",
+    "item_id": "W2884981671",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00011",
+    "item_id": "W2902980789",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00012",
+    "item_id": "W2905675015",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00013",
+    "item_id": "W2906403701",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00014",
+    "item_id": "W2914800426",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00015",
+    "item_id": "W2916045490",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00016",
+    "item_id": "W2921881428",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00017",
+    "item_id": "W2927834097",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00018",
+    "item_id": "W2936818607",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00019",
+    "item_id": "W2946960033",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00020",
+    "item_id": "W2978437290",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00021",
+    "item_id": "W2978636024",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00022",
+    "item_id": "W2983472107",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00023",
+    "item_id": "W3007757460",
+    "split": "test",
+    "label": "exclude"
+  },
+  {
+    "custom_id": "i00024",
+    "item_id": "W3036164682",
+    "split": "test",
+    "label": "include"
+  },
+  {
+    "custom_id": "i00025",
+    "item_id": "W3081419421",
+    "split": "test",
+    "label": "exclude"
+  }
+]

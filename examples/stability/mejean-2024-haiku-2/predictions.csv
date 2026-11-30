@@ -1,0 +1,35 @@
+id,split,label,decision,confidence,inclusion_score,criteria_failed,rationale,status,detail,served_by,input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,custom_id
+W1973032942,test,exclude,,,,,,refused,,claude-haiku-5-5,434,0,1034,0,i00001
+W1981085203,test,exclude,exclude,5,0.0,No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,420,0,1034,149,i00002
+W1997952470,test,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,476,0,1034,164,i00003
+W2105300637,test,exclude,exclude,4,0.1,No mention of inequality; No economic variable,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,672,0,1034,151,i00004
+W2125216808,test,exclude,exclude,5,0.0,Out-of-scope discipline; No economic variable; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,487,0,1034,141,i00005
+W2337072716,test,exclude,exclude,3,0.2,No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,598,0,1034,182,i00006
+W2531685594,test,exclude,exclude,4,0.1,No clear link to climate change; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,604,0,1034,191,i00007
+W2562385660,test,exclude,exclude,4,0.1,No clear link to climate change; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,695,0,1034,156,i00008
+W2773955023,test,exclude,exclude,5,0.0,No clear link to climate change; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,635,0,1034,150,i00009
+W2791479709,test,exclude,exclude,5,0.0,No clear link to climate change; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,1097,0,1034,139,i00010
+W2795738014,test,exclude,exclude,4,0.1,No economic variable; Focus on mitigation rather than impacts,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,743,0,1034,736,i00011
+W2800773682,test,exclude,exclude,4,0.1,No mention of inequality; Centred on adaptation,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,551,0,1034,145,i00012
+W2901664314,test,exclude,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,515,0,1034,610,i00013
+W2968473890,test,include,include,3,0.8,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,493,0,1034,205,i00014
+W2994043556,test,exclude,exclude,4,0.1,No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,450,0,1034,301,i00015
+W2997907752,test,include,exclude,4,0.1,No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,463,0,1034,262,i00016
+W3013068362,test,exclude,exclude,4,0.1,"No mention of inequality; Assesses impact on mortality, not on economic inequality",(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,353,0,1034,562,i00017
+W3023179351,test,exclude,exclude,4,0.1,No clear link to climate change; No mention of inequality; No economic variable,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,218,0,1034,157,i00018
+W3040168172,test,exclude,exclude,4,0.1,Centred on adaptation; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,374,0,1034,380,i00019
+W3092584689,test,exclude,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,1308,0,1034,614,i00020
+W3171343933,test,exclude,exclude,4,0.1,No clear link to climate change; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,1080,0,1034,447,i00021
+W3194973319,test,exclude,include,3,0.8,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,504,0,1034,172,i00022
+W3198892787,test,exclude,exclude,4,0.1,No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,662,0,1034,159,i00023
+W3216113712,test,exclude,exclude,4,0.1,Focus on mitigation rather than impacts,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,466,0,1034,618,i00024
+W4205748680,test,exclude,include,3,0.8,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,760,0,1034,601,i00025
+W4213389118,test,exclude,exclude,5,0.0,No clear link to climate change; No economic variable; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,506,0,1034,143,i00026
+W4223920736,test,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,388,0,1034,183,i00027
+W4245910711,test,exclude,exclude,4,0.1,Focus on mitigation rather than impacts,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,654,0,1034,143,i00028
+W4285101605,test,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,510,0,1034,138,i00029
+W4293090391,test,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,457,0,1034,298,i00030
+W4306868148,test,exclude,exclude,4,0.1,Centred on adaptation; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,730,0,1034,177,i00031
+W4311005169,test,exclude,exclude,4,0.1,Centred on adaptation; No mention of inequality,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,387,0,1034,359,i00032
+W4311775286,test,exclude,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,407,0,1034,531,i00033
+W4415985637,test,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-haiku-5-5,482,0,1034,128,i00034

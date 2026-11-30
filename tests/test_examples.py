@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from fieldcheck import report
-from fieldcheck.verdict import CAUTIOUS, NOT_YET, SECOND
+from fieldcheck.verdict import CAUTIOUS, NOT_SUITABLE, NOT_YET, SECOND
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 EXAMPLE = EXAMPLES / "filges-2018-dev-v1"
@@ -24,7 +24,19 @@ EXPECTED = {
     "sanchez-gomez-2024-test-v2": SECOND,
     "van-der-valk-2021-dev-v2": SECOND,
     "van-der-valk-2021-test-v2": SECOND,
+    # M4: the same frozen prompt and test splits, scored once by Sonnet and once by Opus
+    "butink-2023-test-v2-sonnet": NOT_YET,
+    "filges-2018-test-v2-sonnet": NOT_YET,
+    "mejean-2024-test-v2-sonnet": NOT_YET,
+    "sanchez-gomez-2024-test-v2-sonnet": SECOND,
+    "van-der-valk-2021-test-v2-sonnet": CAUTIOUS,
+    "butink-2023-test-v2-opus": NOT_SUITABLE,
+    "filges-2018-test-v2-opus": NOT_YET,
+    "mejean-2024-test-v2-opus": NOT_SUITABLE,
+    "sanchez-gomez-2024-test-v2-opus": SECOND,
+    "van-der-valk-2021-test-v2-opus": SECOND,
 }
+STABILITY = EXAMPLES / "stability"  # stability reruns: two per model per review
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED))
@@ -33,7 +45,29 @@ def test_published_verdicts(name):
 
 
 def test_every_example_is_listed():
-    assert {p.name for p in EXAMPLES.iterdir() if p.is_dir()} == set(EXPECTED)
+    assert {p.name for p in EXAMPLES.iterdir() if p.is_dir()} == set(EXPECTED) | {"stability"}
+    assert len([p for p in STABILITY.iterdir() if p.is_dir()]) == 2 * 3 * 5
+
+
+def test_published_comparison_rebuilds(tmp_path):
+    """docs/compare.html's numbers come from the committed runs and failure codes."""
+    from fieldcheck import comparison
+
+    folders = [EXAMPLES / n for n in EXPECTED if "-test-" in n] + sorted(STABILITY.iterdir())
+    codes = EXAMPLES.parent / "cases" / "systematic-review" / "failure_codes.csv"
+    second = codes.with_name("failure_codes_second_pass.csv")
+    _, c = comparison.write_comparison(
+        folders, tmp_path / "compare.html", codes_path=codes, second_pass_path=second
+    )
+    assert c.redacted and c.coverage.complete
+    assert (c.second_pass.records, c.second_pass.failure, c.second_pass.both) == (15, 11, 10)
+    kept = {t.model: (t.recall.successes, t.recall.total) for t in c.totals}
+    assert kept == {
+        "claude-haiku-5-5": (329, 372),
+        "claude-sonnet-5-5": (335, 372),
+        "claude-opus-5-5": (317, 372),
+    }
+    assert set(c.stability) == set(kept)
 
 
 def test_example_run_rebuilds(tmp_path):

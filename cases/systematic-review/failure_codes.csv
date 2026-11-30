@@ -1,0 +1,136 @@
+review,item_id,model,failure,criterion,coder,human_check,note
+Butink_2023,W1964203825,claude-haiku-5-5,strict_reading,design,claude,,Rehabilitation cohort with a work outcome; the analysis is cross-sectional but the follow-up after a programme makes a longitudinal design plausible
+Butink_2023,W2107677951,claude-haiku-5-5,strict_reading,design,claude,,Single-group longitudinal pre-post study with return to work; Claude required a comparison arm that the design criterion does not demand of observational studies
+Butink_2023,W2169209456,claude-haiku-5-5,label_question,population,claude,,Participants all have low back pain; the criteria exclude studies where most participants do
+Butink_2023,W2942834901,claude-haiku-5-5,label_question,outcome,claude,,Cross-sectional analysis of therapy use in systemic sclerosis; no work outcome and no intervention evaluated
+Butink_2023,W2962740924,claude-haiku-5-5,label_question,population,claude,,"Workers with soft-tissue work injuries, which the criteria exclude; Haiku cited design instead and gave confidence 3"
+Butink_2023,W3033529394,claude-haiku-5-5,label_question,design,claude,,Stated cross-sectional survey of lupus patients with no intervention; fails design and intervention as written
+Butink_2023,W1964203825,claude-opus-5-5,strict_reading,design,claude,,Rehabilitation cohort with a work outcome; the analysis is cross-sectional but the follow-up after a programme makes a longitudinal design plausible
+Butink_2023,W1972885338,claude-opus-5-5,strict_reading,population,claude,,Office workers with neck-shoulder symptoms in a worksite exercise trial with sick leave; Claude read them as not having a musculoskeletal disease
+Butink_2023,W2103791318,claude-opus-5-5,strict_reading,design,claude,,Uncontrolled pilot of chiropractic care for workers followed over time with sickness costs; Claude required a control group
+Butink_2023,W2169209456,claude-opus-5-5,label_question,population,claude,,Participants all have low back pain; the criteria exclude studies where most participants do
+Butink_2023,W2461008676,claude-opus-5-5,label_question,intervention,claude,,Musculoskeletal pain as a predictor of re-employment; no intervention is evaluated
+Butink_2023,W2546926077,claude-opus-5-5,strict_reading,outcome,claude,,Secondary health outcomes of an occupational rehabilitation trial for sick-listed people; this paper reports no work outcome but the trial's purpose is return to work
+Butink_2023,W2804455683,claude-opus-5-5,strict_reading,population,claude,,Workplace trial on musculoskeletal and mental complaints with sick leave as the outcome; participants are all employees rather than patients
+Butink_2023,W2942834901,claude-opus-5-5,label_question,outcome,claude,,Cross-sectional analysis of therapy use in systemic sclerosis; no work outcome and no intervention evaluated
+Butink_2023,W2962740924,claude-opus-5-5,label_question,population,claude,,"Workers with soft-tissue work injuries, which the criteria exclude"
+Butink_2023,W2970780625,claude-opus-5-5,label_question,intervention,claude,,Sick-leave trajectories in an osteoarthritis registry cohort; no intervention is evaluated
+Butink_2023,W2982193955,claude-opus-5-5,label_question,population,claude,,"Work rehabilitation for workers with work injuries, which the criteria exclude"
+Butink_2023,W3022309075,claude-opus-5-5,strict_reading,population,claude,,Trial to prevent and manage musculoskeletal pain in nursing staff with sickness absence; Claude read it as prevention in healthy workers
+Butink_2023,W3033529394,claude-opus-5-5,label_question,design,claude,,Stated cross-sectional survey of lupus patients with no intervention; fails design and intervention as written
+Butink_2023,W1964203825,claude-sonnet-5-5,strict_reading,design,claude,,Rehabilitation cohort with a work outcome; the analysis is cross-sectional but the follow-up after a programme makes a longitudinal design plausible
+Butink_2023,W2061918260,claude-sonnet-5-5,strict_reading,population,claude,,Trial of sick-listed patients with neck or back pain; the abstract does not say most had low back pain but Claude assumed so
+Butink_2023,W2169209456,claude-sonnet-5-5,label_question,population,claude,,Participants all have low back pain; the criteria exclude studies where most participants do
+Butink_2023,W2461008676,claude-sonnet-5-5,label_question,intervention,claude,,Musculoskeletal pain as a predictor of re-employment; no intervention is evaluated
+Butink_2023,W2942834901,claude-sonnet-5-5,label_question,outcome,claude,,Cross-sectional analysis of therapy use in systemic sclerosis; no work outcome and no intervention evaluated
+Butink_2023,W2962740924,claude-sonnet-5-5,label_question,population,claude,,"Workers with soft-tissue work injuries, which the criteria exclude"
+Butink_2023,W2970780625,claude-sonnet-5-5,label_question,intervention,claude,,Sick-leave trajectories in an osteoarthritis registry cohort; no intervention is evaluated
+Butink_2023,W2982193955,claude-sonnet-5-5,label_question,population,claude,,"Work rehabilitation for workers with work injuries, which the criteria exclude"
+Butink_2023,W3033529394,claude-sonnet-5-5,label_question,design,claude,,Stated cross-sectional survey of lupus patients with no intervention; fails design and intervention as written
+Filges_2018,W1521627307,claude-haiku-5-5,missing_information,design,claude,,Very short abstract of an opinion-style piece; design cannot be judged and the team kept it as uncertain
+Filges_2018,W1522932298,claude-haiku-5-5,label_question,population,claude,,"University economics students, not K-12"
+Filges_2018,W1571465351,claude-haiku-5-5,label_question,population,claude,,"Business school grades in higher education, not K-12"
+Filges_2018,W2307943130,claude-haiku-5-5,label_question,intervention,claude,,About class and school effects on attainment; class size is not studied
+Filges_2018,W2353399707,claude-haiku-5-5,label_question,intervention,claude,,"Class size measured only as school pupil-teacher ratio, which the criteria rule out"
+Filges_2018,W2461219731,claude-haiku-5-5,strict_reading,design,claude,,Correlational study of class size and grades; Claude read 'comparison condition' as needing groups rather than variation in class size
+Filges_2018,W1521627307,claude-opus-5-5,missing_information,design,claude,,Very short abstract of an opinion-style piece; design cannot be judged and the team kept it as uncertain
+Filges_2018,W1522932298,claude-opus-5-5,label_question,population,claude,,"University economics students, not K-12"
+Filges_2018,W1571465351,claude-opus-5-5,label_question,population,claude,,"Business school grades in higher education, not K-12"
+Filges_2018,W2110399860,claude-opus-5-5,label_question,design,claude,,"Re-weights a published literature summary and adds a cost-benefit sum; a review of studies, which the criteria exclude"
+Filges_2018,W2307943130,claude-opus-5-5,label_question,intervention,claude,,About class and school effects on attainment; class size is not studied
+Filges_2018,W2353399707,claude-opus-5-5,label_question,intervention,claude,,"Class size measured only as school pupil-teacher ratio, which the criteria rule out"
+Filges_2018,W1522932298,claude-sonnet-5-5,label_question,population,claude,,"University economics students, not K-12"
+Filges_2018,W1571465351,claude-sonnet-5-5,label_question,population,claude,,"Business school grades in higher education, not K-12"
+Filges_2018,W2110399860,claude-sonnet-5-5,label_question,design,claude,,"Re-weights a published literature summary and adds a cost-benefit sum; a review of studies, which the criteria exclude"
+Filges_2018,W2307943130,claude-sonnet-5-5,label_question,intervention,claude,,About class and school effects on attainment; class size is not studied
+Filges_2018,W2353399707,claude-sonnet-5-5,label_question,intervention,claude,,"Class size measured only as school pupil-teacher ratio, which the criteria rule out"
+Mejean_2024,W2015981825,claude-haiku-5-5,strict_reading,outcome,claude,,Regional GDP losses from sea-level rise; the team counted uneven impacts across regions as inequality
+Mejean_2024,W2508064978,claude-haiku-5-5,strict_reading,outcome,claude,,Household poverty and drought vulnerability; the team counted poverty impacts as within-group inequality
+Mejean_2024,W2567204853,claude-haiku-5-5,label_question,outcome,claude,,Infrastructure damage costs by region; no income or consumption outcome for any group
+Mejean_2024,W2803564785,claude-haiku-5-5,strict_reading,outcome,claude,,Flood exposure of population and GDP across world regions; between-region differences read as inequality by the team
+Mejean_2024,W2911426846,claude-haiku-5-5,label_question,intervention,claude,,Maps adaptive capacity of poor communities; centred on adaptation and does not assess climate impacts on inequality
+Mejean_2024,W2938823815,claude-haiku-5-5,strict_reading,outcome,claude,,Climate impacts on farm income and poverty rates with and without adaptation; poverty treated as distributional by the team
+Mejean_2024,W2984924152,claude-haiku-5-5,strict_reading,intervention,claude,,Farm household livelihoods and climate effects alongside adaptation; touches on asset poverty
+Mejean_2024,W2995586419,claude-haiku-5-5,strict_reading,outcome,claude,,Rainfall effects on growth differ between poor and richer provinces; Claude did not count that contrast as inequality
+Mejean_2024,W2997907752,claude-haiku-5-5,label_question,outcome,claude,,Electricity infrastructure costs by region; no income or consumption outcome for any group
+Mejean_2024,W3008220217,claude-haiku-5-5,strict_reading,outcome,claude,,Weather effects on a state-level poverty index; poverty and regional needs read as inequality by the team
+Mejean_2024,W4284699347,claude-haiku-5-5,strict_reading,outcome,claude,,Municipal economic losses that vary by place and are linked to poverty reduction
+Mejean_2024,W4296039309,claude-haiku-5-5,strict_reading,outcome,claude,,Growth effects in north versus south EU economies; a between-country contrast the team kept
+Mejean_2024,W4312995393,claude-haiku-5-5,strict_reading,outcome,claude,,Income losses among the urban poor; within-group distribution not named but plausible
+Mejean_2024,W1552591299,claude-opus-5-5,strict_reading,design,claude,,A modelling framework for climate impacts on farm output and poverty; Claude read it as an irrelevant paper type
+Mejean_2024,W2015981825,claude-opus-5-5,strict_reading,outcome,claude,,Regional GDP losses from sea-level rise; the team counted uneven impacts across regions as inequality
+Mejean_2024,W2466860763,claude-opus-5-5,strict_reading,intervention,claude,,Regional inequality in climate damages and adaptation costs inside a mitigation-policy study; Claude read the mitigation focus as decisive
+Mejean_2024,W2508064978,claude-opus-5-5,strict_reading,outcome,claude,,Household poverty and drought vulnerability; the team counted poverty impacts as within-group inequality
+Mejean_2024,W2566765231,claude-opus-5-5,strict_reading,outcome,claude,,Flood losses to income among the rural poor; within-group distribution not named but plausible
+Mejean_2024,W2567204853,claude-opus-5-5,label_question,outcome,claude,,Infrastructure damage costs by region; no income or consumption outcome for any group
+Mejean_2024,W2803564785,claude-opus-5-5,strict_reading,outcome,claude,,Flood exposure of population and GDP across world regions; between-region differences read as inequality by the team
+Mejean_2024,W2911426846,claude-opus-5-5,label_question,intervention,claude,,Maps adaptive capacity of poor communities; centred on adaptation and does not assess climate impacts on inequality
+Mejean_2024,W2938823815,claude-opus-5-5,strict_reading,outcome,claude,,Climate impacts on farm income and poverty rates with and without adaptation; poverty treated as distributional by the team
+Mejean_2024,W2968473890,claude-opus-5-5,strict_reading,intervention,claude,,Urban heat exposure by neighbourhood income; Claude found no explicit climate change link
+Mejean_2024,W2984924152,claude-opus-5-5,strict_reading,intervention,claude,,Farm household livelihoods and climate effects alongside adaptation; touches on asset poverty
+Mejean_2024,W2997907752,claude-opus-5-5,label_question,outcome,claude,,Electricity infrastructure costs by region; no income or consumption outcome for any group
+Mejean_2024,W3195092851,claude-opus-5-5,strict_reading,outcome,claude,,Inequality by city income in health harms from temperature variability; Claude wanted an income or consumption outcome and climate rather than weather
+Mejean_2024,W4205495178,claude-opus-5-5,strict_reading,outcome,claude,,Heatwave exposure gaps between income regions in a warming climate; Claude wanted an income or consumption outcome
+Mejean_2024,W4288037173,claude-opus-5-5,strict_reading,intervention,claude,,Mitigation pathways from a model that includes climate damages and an inequality objective; the team kept it despite the mitigation focus
+Mejean_2024,W4312995393,claude-opus-5-5,strict_reading,outcome,claude,,Income losses among the urban poor; within-group distribution not named but plausible
+Mejean_2024,W2508064978,claude-sonnet-5-5,strict_reading,outcome,claude,,Household poverty and drought vulnerability; the team counted poverty impacts as within-group inequality
+Mejean_2024,W2567204853,claude-sonnet-5-5,label_question,outcome,claude,,Infrastructure damage costs by region; no income or consumption outcome for any group
+Mejean_2024,W2911426846,claude-sonnet-5-5,label_question,intervention,claude,,Maps adaptive capacity of poor communities; centred on adaptation and does not assess climate impacts on inequality
+Mejean_2024,W2938823815,claude-sonnet-5-5,strict_reading,outcome,claude,,Climate impacts on farm income and poverty rates with and without adaptation; poverty treated as distributional by the team
+Mejean_2024,W2984924152,claude-sonnet-5-5,strict_reading,intervention,claude,,Farm household livelihoods and climate effects alongside adaptation; touches on asset poverty
+Mejean_2024,W2997907752,claude-sonnet-5-5,label_question,outcome,claude,,Electricity infrastructure costs by region; no income or consumption outcome for any group
+Mejean_2024,W3195092851,claude-sonnet-5-5,strict_reading,outcome,claude,,Inequality by city income in health harms from temperature variability; Claude wanted an income or consumption outcome and climate rather than weather
+Mejean_2024,W4288037173,claude-sonnet-5-5,strict_reading,intervention,claude,,Mitigation pathways from a model that includes climate damages and an inequality objective; the team kept it despite the mitigation focus
+Sanchez-Gomez_2024,W1480606464,claude-haiku-5-5,missing_information,outcome,claude,,Memory study with an unnamed language battery; whether a narrative task was used is not stated
+Sanchez-Gomez_2024,W1492633888,claude-haiku-5-5,missing_information,design,claude,,The abstract field holds a journal editorial; the title describes a narrative intervention study
+Sanchez-Gomez_2024,W1830733837,claude-haiku-5-5,missing_information,design,claude,,The abstract field holds a journal editorial; the title is about narrative skills in children with hearing loss
+Sanchez-Gomez_2024,W1978483326,claude-haiku-5-5,missing_information,outcome,claude,,Writing samples from young pupils; the abstract does not say whether the task was a narrative
+Sanchez-Gomez_2024,W2408161905,claude-haiku-5-5,missing_information,outcome,claude,,Oral language and listening comprehension measures that may include narrative tasks; not stated
+Sanchez-Gomez_2024,W2785241509,claude-haiku-5-5,missing_information,outcome,claude,,Pre-K oral language includes discourse measures which are often narrative; not stated
+Sanchez-Gomez_2024,W2947994662,claude-haiku-5-5,label_question,other,claude,,Narrative study written in Turkish; the criteria require English or Spanish
+Sanchez-Gomez_2024,W2975198860,claude-haiku-5-5,label_question,design,claude,,A reflection piece on research and practice; not empirical and no narrative assessment
+Sanchez-Gomez_2024,W3112188762,claude-haiku-5-5,missing_information,outcome,claude,,Language and executive function measures in preschoolers; whether any were narrative is not stated
+Sanchez-Gomez_2024,W1480606464,claude-opus-5-5,missing_information,outcome,claude,,Memory study with an unnamed language battery; whether a narrative task was used is not stated
+Sanchez-Gomez_2024,W1497041683,claude-opus-5-5,strict_reading,outcome,claude,,Trial intervention paper where narrative construction is a therapy target; Claude wanted narrative skills measured as an outcome
+Sanchez-Gomez_2024,W2010869703,claude-opus-5-5,strict_reading,outcome,claude,,Reports a narrative memory (story recall) score; Claude did not count it as assessing narrative skills
+Sanchez-Gomez_2024,W2078010771,claude-opus-5-5,missing_information,outcome,claude,,Language development after cochlear implants reviewed from records; whether narratives were assessed is not stated
+Sanchez-Gomez_2024,W2408161905,claude-opus-5-5,missing_information,outcome,claude,,Oral language and listening comprehension measures that may include narrative tasks; not stated
+Sanchez-Gomez_2024,W2808419666,claude-opus-5-5,strict_reading,design,claude,,Protocol for a randomised trial with a language test battery; Claude read 'empirical study' as requiring reported data
+Sanchez-Gomez_2024,W2945015107,claude-opus-5-5,missing_information,outcome,claude,,Listening and reading comprehension measures that may use narrative texts; not stated
+Sanchez-Gomez_2024,W2947994662,claude-opus-5-5,label_question,other,claude,,Narrative study written in Turkish; the criteria require English or Spanish
+Sanchez-Gomez_2024,W2954603379,claude-opus-5-5,strict_reading,design,claude,,Qualitative narrative comparison of four children; Claude treated a small sample as a case study
+Sanchez-Gomez_2024,W2975198860,claude-opus-5-5,label_question,design,claude,,A reflection piece on research and practice; not empirical and no narrative assessment
+Sanchez-Gomez_2024,W3009572978,claude-opus-5-5,label_question,other,claude,,Portuguese-language article on a reading test built on a narrative text; fails the language criterion as written
+Sanchez-Gomez_2024,W1480606464,claude-sonnet-5-5,missing_information,outcome,claude,,Memory study with an unnamed language battery; whether a narrative task was used is not stated
+Sanchez-Gomez_2024,W1830733837,claude-sonnet-5-5,missing_information,design,claude,,The abstract field holds a journal editorial; the title is about narrative skills in children with hearing loss
+Sanchez-Gomez_2024,W2921267946,claude-sonnet-5-5,strict_reading,outcome,claude,,Includes a narrative memory (story recall) subtest; Claude did not count it as assessing narrative skills
+Sanchez-Gomez_2024,W2945015107,claude-sonnet-5-5,missing_information,outcome,claude,,Listening and reading comprehension measures that may use narrative texts; not stated
+Sanchez-Gomez_2024,W2947994662,claude-sonnet-5-5,label_question,other,claude,,Narrative study written in Turkish; the criteria require English or Spanish
+Sanchez-Gomez_2024,W2975198860,claude-sonnet-5-5,label_question,design,claude,,A reflection piece on research and practice; not empirical and no narrative assessment
+van_der_Valk_2021,W1997692464,claude-haiku-5-5,label_question,design,claude,,A modelling study built on published values; no original hair data
+van_der_Valk_2021,W2165627515,claude-haiku-5-5,label_question,outcome,claude,,Brain connectivity and mindfulness; no cortisol measure of any kind in the abstract
+van_der_Valk_2021,W2586407490,claude-haiku-5-5,label_question,outcome,claude,,Cortisol and weight in children measured in saliva and urine only; the team seems to have kept cortisol-weight studies whatever the sample
+van_der_Valk_2021,W2735716803,claude-haiku-5-5,label_question,outcome,claude,,Cortisol measured in urine and saliva only; on topic for the final review but not hair
+van_der_Valk_2021,W2921881428,claude-haiku-5-5,label_question,outcome,claude,,Blood cortisol in PCOS; no hair measure
+van_der_Valk_2021,W2970231644,claude-haiku-5-5,label_question,outcome,claude,,Salivary cortisol and weight in children; no hair measure
+van_der_Valk_2021,W3026465874,claude-haiku-5-5,label_question,outcome,claude,,Urinary cortisol metabolites and BMI; no hair measure
+van_der_Valk_2021,W3045862572,claude-haiku-5-5,label_question,outcome,claude,,Work stress and fitness and metabolic syndrome; no cortisol measure in the abstract
+van_der_Valk_2021,W3081507852,claude-haiku-5-5,label_question,outcome,claude,,Childhood adversity and blood pressure in pregnancy; no cortisol measure in the abstract
+van_der_Valk_2021,W1997692464,claude-opus-5-5,label_question,design,claude,,A modelling study built on published values; no original hair data
+van_der_Valk_2021,W2165627515,claude-opus-5-5,label_question,outcome,claude,,Brain connectivity and mindfulness; no cortisol measure of any kind in the abstract
+van_der_Valk_2021,W2586407490,claude-opus-5-5,label_question,outcome,claude,,Cortisol and weight in children measured in saliva and urine only; the team seems to have kept cortisol-weight studies whatever the sample
+van_der_Valk_2021,W2735716803,claude-opus-5-5,label_question,outcome,claude,,Cortisol measured in urine and saliva only; on topic for the final review but not hair
+van_der_Valk_2021,W2921881428,claude-opus-5-5,label_question,outcome,claude,,Blood cortisol in PCOS; no hair measure
+van_der_Valk_2021,W2970231644,claude-opus-5-5,label_question,outcome,claude,,Salivary cortisol and weight in children; no hair measure
+van_der_Valk_2021,W3026465874,claude-opus-5-5,label_question,outcome,claude,,Urinary cortisol metabolites and BMI; no hair measure
+van_der_Valk_2021,W3045862572,claude-opus-5-5,label_question,outcome,claude,,Work stress and fitness and metabolic syndrome; no cortisol measure in the abstract
+van_der_Valk_2021,W3081507852,claude-opus-5-5,label_question,outcome,claude,,Childhood adversity and blood pressure in pregnancy; no cortisol measure in the abstract
+van_der_Valk_2021,W1997692464,claude-sonnet-5-5,label_question,design,claude,,A modelling study built on published values; no original hair data
+van_der_Valk_2021,W2165627515,claude-sonnet-5-5,label_question,outcome,claude,,Brain connectivity and mindfulness; no cortisol measure of any kind in the abstract
+van_der_Valk_2021,W2586407490,claude-sonnet-5-5,label_question,outcome,claude,,Cortisol and weight in children measured in saliva and urine only; the team seems to have kept cortisol-weight studies whatever the sample
+van_der_Valk_2021,W2735716803,claude-sonnet-5-5,label_question,outcome,claude,,Cortisol measured in urine and saliva only; on topic for the final review but not hair
+van_der_Valk_2021,W2921881428,claude-sonnet-5-5,label_question,outcome,claude,,Blood cortisol in PCOS; no hair measure
+van_der_Valk_2021,W2970231644,claude-sonnet-5-5,label_question,outcome,claude,,Salivary cortisol and weight in children; no hair measure
+van_der_Valk_2021,W3026465874,claude-sonnet-5-5,label_question,outcome,claude,,Urinary cortisol metabolites and BMI; no hair measure
+van_der_Valk_2021,W3045862572,claude-sonnet-5-5,label_question,outcome,claude,,Work stress and fitness and metabolic syndrome; no cortisol measure in the abstract
+van_der_Valk_2021,W3081507852,claude-sonnet-5-5,label_question,outcome,claude,,Childhood adversity and blood pressure in pregnancy; no cortisol measure in the abstract

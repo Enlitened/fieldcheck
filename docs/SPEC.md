@@ -1,6 +1,6 @@
 # fieldcheck — "Can we trust it?" eval kit for researchers
 
-*Spec v0.2, 2026-11-30. Sections marked (planned) aren't built yet.*
+*Spec v0.3, 2026-11-30. Sections marked (planned) aren't built yet.*
 
 ## 1. One-line pitch
 
@@ -70,10 +70,18 @@ Claude Haiku 5.5, Sonnet 5.5, Opus 5.5, so a partner sees the cost/quality trade
 - Criteria and instructions go in a stable, cached system prefix (prompt caching); only the item varies.
 - Message Batches for every full run.
 - `count_tokens` dry run gives the estimate before anything is billed.
-- Measured (Haiku 5.5 at medium effort, batched): **$0.07–0.11 per 1,000 abstracts**; nine runs over 4,451 records cost $0.42 in total. First run (M2, Filges_2018 dev, 277 abstracts): $0.02, about 1.5k input tokens (1.07k of them cached) and ~180 output tokens per abstract. Sonnet and Opus are measured in M4; at list prices the same run would be roughly 20x and 40x Haiku's input cost.
+- Measured at medium effort, batched, on the five test splits (3,673 abstracts per model): **Haiku 5.5 $0.10, Sonnet 5.5 $1.47 and Opus 5.5 $3.25 per 1,000 abstracts.** M3's nine Haiku runs cost $0.42; M4's Sonnet and Opus test runs and all stability reruns cost $20.89.
+- Output tokens per abstract, thinking included: Haiku 187–284 (mean per review), Sonnet 128–174, Opus 154–222. Sonnet and Opus wrote *less* than Haiku at medium effort. The preflight's old guess of 700 made the first M4 estimate $46. It now uses these measurements, rounded up to the next 50 above the highest review mean (300, 200, 250; `MEASURED_OUTPUT_TOKENS` in `config.py`), and says when it is only guessing. The worst case is unchanged: every answer at `max_tokens` with no cache hits. It is a bound, not a forecast; the longest answer seen was 938 tokens.
 
 ### 6.4 Non-determinism
-Sampling parameters are no longer settable on current models, so stability is *measured*, not assumed: re-run a 10% subset k=3 times and report the flip rate.
+Sampling parameters are no longer settable on current models, so stability is *measured*, not assumed. `fieldcheck run --stability` re-scores a fixed 10% of the split, stratified by label. The subset depends only on the split seed and item ids, so every model gets the same records. Two such reruns plus the main run give k=3 answers per record.
+
+A record "flips" when its answers differ; a change of confidence alone doesn't count. The comparison page reports three things:
+- any change of answer
+- a change in whether the record stays in play, which is what changes a screening result
+- whether flips cluster on unsure or less-than-certain first answers
+
+Stability runs are kept apart from the headline results. A different model scoring the same frozen test split with the same prompt is a planned comparison, so it isn't flagged as a re-score. The same model again, or a changed prompt, is.
 
 ### 6.5 Data handling (a first-class feature, not a footnote)
 - Local-first: data stays on the researcher's machine except for API calls.
@@ -99,12 +107,19 @@ Small-sample rule: `validate` reports the best recall the test split could show.
 
 ## 8. Failure analysis
 
-1. Collect all disagreements on the test split.
-2. Claude proposes failure categories from a sample, e.g. "ambiguous population", "non-English abstract", "protocol vs results paper", "label error in ground truth".
-3. **A human confirms or edits the categories** (CLI prompt). The report marks which categories were human-verified.
-4. The report shows counts per category with two or three real examples each.
+Built in M4. The full definitions are in `docs/TAXONOMY.md`.
 
-Ground-truth errors get their own category. In screening datasets, some "Claude errors" turn out to be human errors, and saying so carefully builds credibility with researchers.
+1. Collect every **missed include** on the test split: a record the team included and a model excluded. These are the costly errors.
+2. Code each with one **failure type** and one **criterion**. The four types are tried in order, and the first that fits is used: possible label error, information missing from the abstract, criterion misapplied, and stricter reading than the team. The criterion is population, intervention or topic, outcome, design, or other.
+   - The types were fixed before coding, from the M3 dev-run misses and the brief, not discovered from the test misses.
+   - "Population or design mismatch" is the criterion axis, not a type.
+3. Codes live in a reviewable CSV (`cases/systematic-review/failure_codes.csv`), one row per miss per model.
+   - **Claude proposes the codes.** In the case study that was Claude Opus 5.5, reading the record, the criteria and the model's stated reason.
+   - **A person checks a random sample, stratified by type.** Each row records who coded it and whether a person agreed or changed it.
+   - **A blind second pass** (another Claude session that never saw the codes) codes the same sample. `--second-pass FILE` reports the agreement. It measures how consistently the definitions apply, not whether the codes are right, so it doesn't replace the person's check. Case study: 11 of 15 failure types agreed (κ 0.60), and the disagreements cluster on the boundary between "possible label error" and "information missing".
+4. `fieldcheck compare --codes FILE` checks that every miss is coded, counts types per model, and shows real examples. It also says how many codes a person checked.
+
+Ground-truth errors get their own type. In screening datasets, some "Claude errors" turn out to be human errors, and saying so carefully builds credibility with researchers. "Possible label error" is a judgement about the abstract, not a finding that the team was wrong.
 
 ## 9. The report
 
@@ -120,8 +135,8 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
 
    Kappa is reported but not used: it weighs a missed study and an extra read equally, and it falls with prevalence, so it can't be compared across reviews. The verdict is marked provisional on a dev (or mixed) split and below 30 includes. The card shows a one-sentence version for the program lead, recall intervals against each bar, and a table of each way of working with its reading load, recall and result. Results are also shown with `unsure` (and unanswered records) sent to a person and with Claude alone. When `label_rater2` exists, the report also measures "second rater OR Claude" recall directly, which is what a second screener gives.
 2. Headline metrics with CIs, compared to the human-human baseline (or a plain statement that there isn't one). Also unanswered outcomes (refused, truncated, invalid, errored), fallback-model answers, and cost per 1,000 items.
-3. Model comparison table (quality × cost).
-4. Failure taxonomy with examples. (M3 lists disagreements with real examples, missed includes first; the taxonomy comes in M4.)
+3. Model comparison (quality × cost). Built in M4 as a separate page, `fieldcheck compare`, because one run's report covers one model. It shows, per review and pooled, each model's recall with and without unsure checked, the cautious filter, excludes ruled out, WSS@95, cost per 1,000 and verdict. It adds paired McNemar tests on the team's includes, a cost-against-recall chart, prompt-rule compliance and which model served each answer.
+4. Failure taxonomy with examples (§8). Built in M4, on the comparison page. Each run's own report still lists its disagreements with real examples, missed includes first.
 5. Limitations, always present: dev versus test, contamination risk, sample size, dataset shift, label quality, what wasn't tested.
 6. What left your machine.
 7. Appendix: prompt used, config, versions, reproducibility hash.
@@ -145,21 +160,21 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
   - Hanlon_2022, Ward_2020: only 19 and 12 includes left after the open-access filter, too few for usable recall CIs. fieldcheck's own validator flagged this.
   - Oliveira_2021, Filges_2022, van_Hoorn_2020: no usable records after filtering.
 
-  **Power:** with a 30/70 split, only Sanchez-Gomez_2024 and van_der_Valk_2021 have test splits big enough to show 95% recall (110 and 112 includes); `fieldcheck validate` reports this for any file. Held-out results (Haiku 5.5, prompt v2 frozen, all five test splits): provisionally a second screener on Sanchez-Gomez_2024 and van_der_Valk_2021 (92% kept, low end 85%), not yet shown on the three lower-prevalence reviews, and dropping records unread shown on none. See `examples/README.md`.
+  **Power:** with a 30/70 split, only Sanchez-Gomez_2024 and van_der_Valk_2021 have test splits big enough to show 95% recall (110 and 112 includes); `fieldcheck validate` reports this for any file. Held-out results (prompt v2 frozen, all five test splits, Haiku, Sonnet and Opus 5.5 at medium effort): every model is provisionally a second screener on Sanchez-Gomez_2024 and van_der_Valk_2021, and not yet shown or not suitable on the three lower-prevalence reviews. Dropping records unread was shown once, just: Sonnet as a cautious filter on van_der_Valk_2021 (111 of 112 kept, low end 95.1%). Pooled, Haiku and Sonnet keep about as many includes (329 and 335 of 372; McNemar p = 0.31), and Opus keeps fewer (317; p < 0.001 against Sonnet). See `examples/README.md` and `docs/compare.html`.
 
   **Gap:** none of the five is a global-health review, so the post-cutoff fresh set (below) should be one.
 - **Contamination check:** SYNERGY and the underlying reviews are public, so the model may have seen them. Mitigation: build a small fresh set from a review published after the model's training cutoff, and report the gap between old and fresh results. This is probably the most interesting finding to write up either way.
 - **Dual-label baseline:** SYNERGY has single final labels. Recruit 2 volunteer screeners to dual-label ~200 items from one review to get a real human-human κ.
 - **Questions the write-up answers:**
   1. Which operating mode is defensible: sole screener, second screener, or prioritiser?
-  2. Does the cheapest model suffice for a lean team?
+  2. Does the cheapest model suffice for a lean team? (M4: on these five reviews, yes. Haiku keeps as many includes as Sonnet within chance, at a fifteenth of the cost; the dearer models buy steadier answers, not a better verdict.)
   3. Where does it fail, and are those failures predictable from the criteria wording?
   4. How much does criteria wording change recall? (dev-split ablation)
 
 ## 11. Architecture
 
 - Python ≥3.12, packaged with **uv** and a committed `uv.lock`; official `anthropic` SDK.
-- Modules: `items` (load and validate), `splits`, `config`, `pricing`, `screening` (prompt and answer format), `runner` (preflight, batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `assess` (the report's statistics, pure), `verdict` (operating-mode logic, pure), `report` (Jinja → single HTML), later `analysis` (taxonomy).
+- Modules: `items` (load and validate), `splits`, `config`, `pricing`, `screening` (prompt and answer format), `runner` (preflight, batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `assess` (the report's statistics, pure), `verdict` (operating-mode logic, pure), `report` (Jinja → single HTML), `compare` (paired McNemar tests, flip rates and which model suffices, pure), `taxonomy` (failure codes: load, validate, check coverage, pure) and `comparison` (`fieldcheck compare`: the cross-model page, rebuilt offline from run folders).
 - (planned) Task types as plugins (`ScreeningTask`, later `CodingTask`, `ExtractionTask`) sharing the runner and report. Today the screening task is built in.
 - Entry points: `fieldcheck validate`, `fieldcheck run config.yaml`, `fieldcheck report RUN_FOLDER`; a worked example notebook later.
 - Tests: metrics checked against hand-computed fixtures; runner tested with a recorded or fake client, so CI makes no live calls.

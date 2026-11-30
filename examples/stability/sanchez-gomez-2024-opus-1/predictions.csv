@@ -1,0 +1,28 @@
+id,split,label,decision,confidence,inclusion_score,criteria_failed,rationale,status,detail,served_by,input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,custom_id
+W1480606464,test,include,exclude,4,0.1,2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,745,0,991,244,i00001
+W1980981374,test,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,389,0,991,150,i00002
+W2016289889,test,exclude,exclude,4,0.1,2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,513,0,991,274,i00003
+W2043927730,test,exclude,exclude,5,0.0,1. Not an empirical study; 2. Does not assess narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,392,0,991,133,i00004
+W2064931393,test,exclude,exclude,5,0.0,3. not a case study; 2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,657,0,991,139,i00005
+W2075293287,test,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,453,0,991,124,i00006
+W2082359201,test,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,627,0,991,293,i00007
+W2128067061,test,exclude,exclude,5,0.0,2. Does not assess narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,324,0,991,104,i00008
+W2170203653,test,exclude,exclude,4,0.1,2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,586,0,991,232,i00009
+W2296167109,test,exclude,exclude,4,0.1,2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,354,0,991,334,i00010
+W2408161905,test,include,exclude,4,0.1,2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,355,0,991,297,i00011
+W2581335445,test,exclude,exclude,4,0.1,1. empirical study; 2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,372,0,991,138,i00012
+W2612076757,test,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,759,0,991,144,i00013
+W2811067815,test,exclude,exclude,5,0.0,2. Assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,385,0,991,133,i00014
+W2931868857,test,exclude,exclude,4,0.1,1. empirical study; 2. assesses narrative skills in children or adolescents; 4. written in English or Spanish,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,472,0,991,360,i00015
+W2973024620,test,exclude,exclude,5,0.0,1. empirical study; 2. assesses narrative skills,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,378,0,991,106,i00016
+W2996503990,test,exclude,exclude,4,0.1,2. Assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,533,0,991,374,i00017
+W3021746480,test,exclude,exclude,5,0.0,2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,308,0,991,126,i00018
+W3091743840,test,exclude,exclude,5,0.0,1. empirical study; 2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,552,0,991,127,i00019
+W3103366747,test,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,985,0,991,144,i00020
+W3109021554,test,exclude,exclude,4,0.1,2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,621,0,991,319,i00021
+W3110705842,test,exclude,exclude,5,0.0,1. empirical study; 2. assesses narrative skills in children or adolescents,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,790,0,991,140,i00022
+W3112188762,test,include,unsure,3,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,418,0,991,238,i00023
+W3130250708,test,exclude,unsure,2,0.5,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,662,0,991,329,i00024
+W4200092906,test,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,705,0,991,126,i00025
+W4214726107,test,include,include,4,0.9,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,403,0,991,108,i00026
+W4385330104,test,include,include,5,1.0,,(left out of this copy: Claude's reasons quote the record text),ok,,claude-opus-5-5,1034,0,991,136,i00027

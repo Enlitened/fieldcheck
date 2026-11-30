@@ -13,29 +13,31 @@ It is an **evaluation** tool, not a screening product. It never makes decisions 
 
 **How much data you need.** Recall (the share of relevant records Claude keeps) is measured on the records your team *included*, so what matters is how many includes you have, not how many records. To show 95% recall, the bar for letting Claude drop records unread, the test split needs at least **73 includes with none missed** (110 if one is missed). With fewer, fieldcheck still shows you where and how Claude fails, and may support a weaker role such as second screener. `fieldcheck validate` tells you up front what your test split could show.
 
-> **Status: Milestone 3 of 6.** Data loading, validation, splitting, metrics, the runner (cost preflight, Message Batches, prompt caching, structured answers, resumable runs) and the single-file HTML report with its verdict are built and tested, and held-out results on five reviews are in ([below](#results-so-far)). Model comparison and the failure taxonomy come in M4. See [the roadmap](#roadmap).
+> **Status: Milestone 4 of 6.** Data loading, validation, splitting, metrics, the runner (cost preflight, Message Batches, prompt caching, structured answers, resumable runs), the single-file HTML report with its verdict, and a cross-model comparison page are built and tested. Held-out results for Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5 on five reviews are in, with a failure taxonomy and stability reruns ([below](#results-so-far)). The contamination check and a two-human baseline come in M5. See [the roadmap](#roadmap).
 
 ![The verdict card for the van_der_Valk_2021 test split: second screener, provisional. Forwarding every record Claude didn't exclude kept 103 of 112 of the team's includes (92%; 95% CI 85–96%), clearing the 80% second-screener bar but not the 95% needed to drop records unread.](docs/verdict.png)
 
 ## Results so far
 
-Claude Haiku 5.5, prompt tuned on dev splits and then frozen, each test split scored once ([all runs and details](examples/README.md)):
+Three models, one prompt (tuned on dev splits with Claude Haiku 5.5, then frozen), medium effort, each test split scored once per model. "Kept" is the share of the team's includes kept in play when a person checks the records Claude marks unsure ([all runs and details](examples/README.md); [the full comparison](docs/compare.html)):
 
-| Review (test split) | Includes (share of records) | Kept: includes + unsures | Kept: includes only | Verdict |
-|---|---|---|---|---|
-| Sanchez-Gomez_2024 (disability, narrative skills) | 110 (41%) | 101 (92%; low end 85%) | 84 (76%) | Second screener, provisional |
-| van_der_Valk_2021 (life sciences, hair cortisol) | 112 (44%) | 103 (92%; low end 85%) | 102 (91%) | Second screener, provisional |
-| Mejean_2024 (economic mobility, climate) | 67 (20%) | 54 (81%; low end 70%) | 40 (60%) | Not yet shown |
-| Filges_2018 (education, class size) | 38 (6%) | 32 (84%; low end 70%) | 20 (53%) | Not yet shown |
-| Butink_2023 (health and work) | 45 (2%) | 39 (87%; low end 74%) | 24 (53%) | Not yet shown |
+| Review (test split) | Includes | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 | Best verdict |
+|---|---|---|---|---|---|
+| Sanchez-Gomez_2024 (disability, narrative skills) | 110 (41%) | 101 (92%) | 104 (95%) | 99 (90%) | Second screener, provisional (all three) |
+| van_der_Valk_2021 (life sciences, hair cortisol) | 112 (44%) | 103 (92%) | 103 (92%) | 103 (92%) | Cautious filter (Sonnet, just); second screener, provisional (all three) |
+| Mejean_2024 (economic mobility, climate) | 67 (20%) | 54 (81%) | 59 (88%) | 51 (76%) | Not yet shown |
+| Filges_2018 (education, class size) | 38 (6%) | 32 (84%) | 33 (87%) | 32 (84%) | Not yet shown |
+| Butink_2023 (health and work) | 45 (2%) | 39 (87%) | 36 (80%) | 32 (71%) | Not yet shown |
+| **All five, pooled** | 372 | 329 (88%) | 335 (90%) | 317 (85%) | |
+| **Cost per 1,000 records** | | $0.10 | $1.47 | $3.25 | |
 
-"Includes + unsures" counts the includes Claude kept in play when a person checks the records it marks unsure; "includes only" counts its own includes.
-
-- **A second screener, on two reviews, provisionally.** Both are reviews where over 40% of records were includes. "Provisional" because these datasets have no second human's labels, so whether Claude misses *different* studies from a human screener wasn't measured.
-- **Not yet shown on the three lower-prevalence reviews,** where Claude's own includes caught only 53–60% of the includes. Much of what it kept came from records it marked unsure, which a person then has to read.
-- **Dropping records unread: not shown.** Dropping only the excludes Claude was fully confident about kept 94–99% of includes on every review, but no low end reached 95%. These test splits could only have shown 95% with at most one miss, so this is absence of proof, not proof of failure.
-- **Confident excludes still hold misses.** On van_der_Valk_2021's test split, 7 of the 122 records Claude excluded with full confidence were ones the team had included. Some may be label questions.
-- **Nine runs over 4,451 records cost $0.42 in total.**
+- **Does the cheaper model suffice? On this evidence, yes.** Haiku and Sonnet kept about as many includes: on the same records, 15 were kept only by Sonnet and 9 only by Haiku (McNemar p = 0.31). Haiku did it at a fifteenth of the cost.
+- **Opus kept fewer, not more.** Sonnet kept 21 includes that Opus dropped, and Opus kept 3 that Sonnet dropped (p < 0.001). At medium effort, with a prompt tuned on Haiku, Opus read the criteria most strictly. It ruled out the most excludes (95%), but that isn't what screening needs.
+- **What the dearer models do buy is steadier answers.** Asked again about the same records, Haiku changed its answer on 6.5% of them, Sonnet on 3.0% and Opus on 1.1%. For every model, the changes were almost all on answers marked unsure or below full confidence: one confident answer in 758 changed.
+- **A second screener, on two reviews, provisionally,** for every model. Both are reviews where over 40% of records were includes. "Provisional" because these datasets have no second human's labels.
+- **Dropping records unread: shown once, and only just.** Sonnet's cautious filter on van_der_Valk_2021 kept 111 of 112 includes. The low end of its interval, 95.1%, just clears 95%, and one more miss would undo it. One result of fifteen landing just over a bar is a reason to test on more records, not proof.
+- **Why Claude misses includes.** All 135 misses were coded by Claude. A person's check of a sample is planned for M5, with experienced screeners; a blind second Claude pass on 15 of them agreed on the type for 11. About half look like possible label errors: they fail the criteria as written, judging by the abstract. On van_der_Valk_2021, all three models missed the same 9 records, none of which mentions hair cortisol. Most of the rest are Claude reading a criterion more strictly than a "when in doubt, include" team. None was coded as Claude misreading the record. See [the taxonomy](docs/TAXONOMY.md).
+- **Cost.** M3's nine Haiku runs cost $0.42. M4's Sonnet and Opus test runs and every model's stability reruns cost $20.89, against a preflight estimate of $46 made before any Sonnet or Opus output had been measured.
 
 ## Try it without an API key
 
@@ -44,9 +46,12 @@ Every real run is committed in [`examples/`](examples/), without the parts that 
 ```sh
 uv sync
 uv run fieldcheck report examples/van-der-valk-2021-test-v2 --out report.html
+uv run fieldcheck compare examples/*-test-v2* examples/stability/* \
+    --codes cases/systematic-review/failure_codes.csv \
+    --second-pass cases/systematic-review/failure_codes_second_pass.csv --out compare.html
 ```
 
-Then open `report.html`. A redacted copy of that report is at [`docs/example-report.html`](docs/example-report.html) (download it and open it in a browser).
+Then open `report.html` or `compare.html`. A redacted copy of that report is at [`docs/example-report.html`](docs/example-report.html), and of the comparison at [`docs/compare.html`](docs/compare.html) (download them and open them in a browser).
 
 ## Why
 
@@ -105,7 +110,7 @@ Freeze `items.csv` before you start tuning: adding or removing rows can move rec
 
 ## What a run does
 
-Before anything is billed, `run` asks to send the prompt and a sample of 20 records' text to Anthropic's free token counter, then shows an estimate, a worst case (also estimated, not an enforced limit), and exactly what will leave your machine. Then it asks again. A run:
+Before anything is billed, `run` asks to send the prompt and a sample of 20 records' text to Anthropic's free token counter, then shows an estimate, a worst case (also estimated, not an enforced limit), and exactly what will leave your machine. Output length (Claude's thinking and answer) can't be counted in advance. For Claude Haiku, Sonnet and Opus 5.5 at medium effort, the estimate uses the lengths measured on the case-study runs, rounded up (300, 200 and 250 tokens per record); otherwise it uses a cautious guess, and it says which. The worst case still assumes every answer runs to `max_tokens`. Then it asks again. A run:
 
 - sends each record's **text**, with the instructions and your criteria, under an opaque request id. Item ids, labels and other columns stay local.
 - uses **Message Batches** (half price) with the criteria in a **cached** system prompt, so each extra record costs its own text plus a cheap cache read.
@@ -133,7 +138,7 @@ The prompt is versioned: `prompt_version` in the config picks it (default `scree
 7. **Limitations,** always shown: dev versus test, sample size, possible training-data contamination, dataset shift, a person's check counted as perfect, label quality and what wasn't tested.
 8. **What left your machine,** and an **appendix** with the exact prompt, settings, versions and hashes.
 
-The report contains record text and your labels, so share it as you would the data. `fieldcheck report --redact --out FILE` writes a copy without abstracts, Claude's written reasons or error details. `fieldcheck export RUN OUT` writes a shareable copy of a whole run folder (as in [`examples/`](examples/)); it keeps the short notes naming the criteria a record fails, which can paraphrase it. `fieldcheck table RUN...` prints a results table across runs. Paths are shown relative to your home folder.
+The report contains record text and your labels, so share it as you would the data. `fieldcheck report --redact --out FILE` writes a copy without abstracts, Claude's written reasons or error details. `fieldcheck export RUN OUT` writes a shareable copy of a whole run folder (as in [`examples/`](examples/)); it keeps the short notes naming the criteria a record fails, which can paraphrase it. `fieldcheck table RUN...` prints a results table across runs. `fieldcheck compare RUN... [--codes FILE]` writes one page comparing models on the same records: results per model and review, paired McNemar tests, cost against includes kept, the failure taxonomy and, given `--stability` reruns (made with `fieldcheck run --stability`), how often answers change. Paths are shown relative to your home folder.
 
 ## Case study: systematic-review screening
 
@@ -160,7 +165,8 @@ uv run fieldcheck run cases/systematic-review/Filges_2018/config.yaml --dry-run
 | WSS@95% | Standard screening metric: work saved at 95% recall |
 | Cohen's κ vs humans, and humans vs humans | Experts disagree too: the honest baseline (needs a second rater's labels) |
 | Threshold sweep and confidence table | Choose an operating point, and see whether Claude's confidence means anything |
-| Flip rate across reruns | Can you rely on the same answer twice? (in `metrics.py`; reruns come in M4) |
+| Flip rate across reruns | Can you rely on the same answer twice? (`fieldcheck run --stability`, shown by `fieldcheck compare`) |
+| Paired comparison (McNemar) | Does one model keep includes the other drops, on the same records? |
 | Cost per 1,000 records | Budget reality for lean teams |
 
 Every metric is a pure function in [`metrics.py`](src/fieldcheck/metrics.py), tested against values worked out by hand. The report's statistics ([`assess.py`](src/fieldcheck/assess.py)) and verdict logic ([`verdict.py`](src/fieldcheck/verdict.py)) are pure, tested functions too, kept apart from the HTML.
@@ -176,8 +182,8 @@ Your data stays on your machine except for the API calls themselves, and those c
 | M1 | Data loader, validation, splits, metrics with tests, case-study data | ✅ |
 | M2 | Runner: Message Batches, prompt caching, structured output, cost preflight | ✅ |
 | M3 | Single-file HTML report with verdict; first held-out results | ✅ |
-| M4 | Haiku / Sonnet / Opus comparison, failure taxonomy, stability | |
-| M5 | Post-cutoff fresh review (contamination check), dual-screened baseline | |
+| M4 | Haiku / Sonnet / Opus comparison, failure taxonomy, stability | ✅ |
+| M5 | Post-cutoff fresh review (contamination check), dual-screened baseline, a person's check of the failure codes | |
 | M6 | Write-up, demo video, workshop pack, one real researcher's run | |
 
 Full design: [`docs/SPEC.md`](docs/SPEC.md). If you can help with M5 or M6, see [`docs/OUTREACH.md`](docs/OUTREACH.md).
@@ -193,4 +199,4 @@ The tests never call the API: the runner is tested with a fake client, the repor
 
 ## Licence
 
-Code: MIT. Case-study labels: SYNERGY+ (CC0); the records' titles and abstracts belong to their publishers and are not in this repo (`fieldcheck data synergy` downloads them), apart from the titles of the example records in `docs/example-report.html`. The `criteria.md` files quote openly licensed papers verbatim, and those quotes keep each paper's own licence (CC BY, or CC BY-NC for Butink_2023), cited at the top of each file.
+Code: MIT. Case-study labels: SYNERGY+ (CC0); the records' titles and abstracts belong to their publishers and are not in this repo (`fieldcheck data synergy` downloads them), apart from the titles of the example records in `docs/example-report.html` and `docs/compare.html`. The failure codes in `cases/systematic-review/failure_codes.csv` are short paraphrased notes; they don't quote the records. The `criteria.md` files quote openly licensed papers verbatim, and those quotes keep each paper's own licence (CC BY, or CC BY-NC for Butink_2023), cited at the top of each file.

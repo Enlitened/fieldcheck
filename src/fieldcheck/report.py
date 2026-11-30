@@ -59,6 +59,7 @@ from fieldcheck.verdict import (
     Evidence,
     Policy,
     Verdict,
+    _digits_near,
     decide,
     estimate_text,
     pct,
@@ -565,8 +566,8 @@ TABLE_COLUMNS = (
 
 
 def _kept(e: Estimate, bar: float | None = None) -> str:
-    d = 1 if bar is not None and abs(e.value - bar) < 0.01 else 0
-    return f"{e.successes}/{e.total} ({pct(e.value, d)}; low end {pct(e.low)})"
+    d = _digits_near(e, bar)  # so "low end 95%" never sits beside a verdict that missed 95%
+    return f"{e.successes}/{e.total} ({pct(e.value, d)}; low end {pct(e.low, d)})"
 
 
 def _cell(text: str) -> str:
@@ -583,7 +584,7 @@ def table_row(data: ReportData) -> dict[str, str]:
         "Prompt": data.cfg.prompt_version,
         "Records": f"{len(data.preds):,}",
         "Includes": str(data.positives),
-        "Kept: includes + unsures": _kept(sole.recall),
+        "Kept: includes + unsures": _kept(sole.recall, data.policy.recall_target),
         "Kept: includes only": _kept(data.evidence.recall_alone),
         "Excludes ruled out": pct(sole.screen_out),
         "Cautious filter kept": _kept(cautious.recall, data.policy.recall_target),
