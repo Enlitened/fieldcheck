@@ -1,0 +1,197 @@
+# fieldcheck — "Can we trust it?" eval kit for researchers
+
+*Working name. Spec v0.1, 2026-11-30.*
+
+## 1. One-line pitch
+
+A researcher brings a few hundred items they have already judged by hand. fieldcheck runs Claude on the same items and returns a plain-language report: how often Claude agrees with experts, where it fails, what it costs, and a clear "safe for X, not for Y" verdict, before anyone relies on it.
+
+## 2. Why this exists
+
+Researchers and lean nonprofits hear "AI can do your screening/coding/extraction" but have no cheap, credible way to check that claim **on their own data**. Vendor benchmarks don't match their question. Most teams either never adopt the tool or adopt it blindly. fieldcheck makes the honest middle path easy: measure first, then decide.
+
+Portfolio goal: this maps directly to the Applied AI Architect (Beneficial Deployments) responsibilities: *help researchers evaluate Claude on their own questions and data before they rely on it, be plain about its limits, build reusable eval templates.*
+
+## 3. Users
+
+| User | Needs | Touchpoint |
+|---|---|---|
+| **Researcher / program lead** (non-engineer) | A trustworthy answer in their own terms, not ML jargon | HTML report, one-page verdict |
+| **Research support / data person** | Runs it, adapts the prompt to their criteria, no infra | CLI + YAML config, or a notebook |
+| **Architect / partner engineer** | Reuses the template across partners, compares models and costs | Python package, eval templates |
+
+## 4. Scope
+
+### v1 (portfolio MVP): binary screening
+Include/exclude decisions against written criteria. Flagship case study: **title/abstract screening for systematic reviews.**
+
+### v2: multi-class qualitative coding
+Coding open-text survey responses or interview snippets against a codebook. This is a very common nonprofit and social-science task, so it widens the audience.
+
+### v3 (stretch): structured extraction
+Pulling fields (sample size, intervention, outcome) from papers or reports, scored field by field.
+
+### Non-goals
+- Not a screening product or a replacement for ASReview, Covidence and the like. It's an *evaluation* tool.
+- No fine-tuning, no hosted service, no UI beyond the generated report.
+- It never makes final decisions on live research data.
+
+## 5. Workflow
+
+```
+1. prepare   researcher supplies items.csv (id, text, human_label[, rater2_label])
+             + criteria.md (their inclusion criteria / codebook, in their words)
+2. check     preflight: schema, label balance, PII scan, token count → cost estimate
+             → explicit "this will cost ~$X, proceed?" confirmation
+3. split     stratified dev / test split (default 30/70); prompts tuned on dev only
+4. run       Claude labels every item via Message Batches (50% cost), k repeats
+             on a subset for stability; structured output per item
+5. analyse   metrics + CIs, human-vs-human baseline, threshold sweep,
+             disagreement clustering into a failure taxonomy
+6. report    single self-contained HTML file + verdict card + raw CSV of predictions
+```
+
+## 6. Design decisions
+
+### 6.1 Output per item (structured outputs, `output_config.format`)
+```json
+{ "decision": "include" | "exclude" | "unsure",
+  "confidence": 1-5,
+  "criteria_failed": ["population", "study_design", ...],
+  "rationale": "≤2 sentences quoting the abstract" }
+```
+- The three-way decision with `unsure` is deliberate: in real use, `unsure` routes to a human. The report shows results both with and without that human routing.
+- `criteria_failed` lets errors be traced back to specific criteria ("Claude misreads your *study design* criterion").
+
+### 6.2 Models compared by default
+Claude Haiku 5.5, Sonnet 5.5, Opus 5.5, so a partner sees the cost/quality trade-off for their budget. Effort is set explicitly per run (Opus 5.5 and Haiku 5.5 default to `medium`) and recorded in the report.
+
+### 6.3 Cost controls
+- Criteria and instructions go in a stable, cached system prefix (prompt caching); only the item varies.
+- Message Batches for every full run.
+- `count_tokens` dry run gives the estimate before anything is billed.
+- Rough guide (estimate only, to verify in M1): 5,000 abstracts at ~1.2k input tokens and ~150 output tokens each, batched: **Haiku ≈ $0.50, Sonnet ≈ $10, Opus ≈ $20.**
+
+### 6.4 Non-determinism
+Sampling parameters are no longer settable on current models, so stability is *measured*, not assumed: re-run a 10% subset k=3 times and report the flip rate.
+
+### 6.5 Data handling (a first-class feature, not a footnote)
+- Local-first: data stays on the researcher's machine except for API calls.
+- The report includes a "what left your machine" section: endpoint, model, item count, and a pointer to the org's data retention terms.
+- PII preflight (regex plus optional Claude pass on a sample) warns before sending.
+- Config flag for `inference_geo` where the partner needs data to stay in a particular region.
+- A `GOVERNANCE.md` template the researcher can hand to their ethics or IT office.
+
+## 7. Metrics
+
+| Metric | Why it matters | Notes |
+|---|---|---|
+| **Recall / sensitivity** | Missing a relevant study is the costly error in screening | Headline number, Wilson 95% CI |
+| Specificity, precision | Workload and noise | Wilson CI |
+| **WSS@95%** (work saved over sampling) | "How much reading does this save at 95% recall?" | Standard systematic-review metric |
+| Cohen's κ (Claude vs human) | Agreement corrected for chance | Bootstrap CI |
+| **κ human vs human** | The honest baseline: experts disagree too | Needs dual labels on a subset |
+| Threshold sweep | Pick the operating point that meets the researcher's recall target | Uses `confidence` |
+| Stability flip rate | Can they rely on reruns? | §6.4 |
+| Cost per 1,000 items, wall time | Budget reality for lean teams | From `usage` |
+
+Small-sample rule: if the test split has fewer than ~30 positive items, the report says so in red and widens nothing silently.
+
+## 8. Failure analysis
+
+1. Collect all disagreements on the test split.
+2. Claude proposes failure categories from a sample, e.g. "ambiguous population", "non-English abstract", "protocol vs results paper", "label error in ground truth".
+3. **A human confirms or edits the categories** (CLI prompt). The report marks which categories were human-verified.
+4. The report shows counts per category with two or three real examples each.
+
+Ground-truth errors get their own category. In screening datasets, some "Claude errors" turn out to be human errors, and saying so carefully builds credibility with researchers.
+
+## 9. The report
+
+Single HTML file, readable by a program lead in 3 minutes:
+
+1. **Verdict card:** for example, *"Suitable as a second screener alongside one human, or as a first-pass filter with human review of excludes. Not suitable as the sole screener: recall 93% (89–96%) is below your 95% target."*
+2. Headline metrics with CIs, compared to the human-human baseline.
+3. Model comparison table (quality × cost).
+4. Failure taxonomy with examples.
+5. Limitations, always present: contamination risk, sample size, dataset shift, what wasn't tested.
+6. What left your machine.
+7. Appendix: prompt used, config, versions, reproducibility hash.
+
+## 10. Flagship case study: systematic review screening
+
+- **Data:** SYNERGY+ (ASReview team; CC0): 114 systematic reviews, ~169k records. We grade against `label_abstract_included` (the human title/abstract decision), not the full-text label. Five reviews were chosen, one per Beneficial Deployments focus area. Each has abstract-stage labels and an open-access paper, so its criteria can be checked against the source:
+
+  | Review | Area | Items | Abstract includes | What it tests |
+  |---|---|---|---|---|
+  | Butink_2023 | Health and work | 3,090 | 65 (2.1%) | Rare positives; PICO criteria; mostly single-rater labels |
+  | Filges_2018 | Education | 925 | 54 (5.8%) | Published Yes/No/Uncertain screening form, which maps onto include/exclude/unsure |
+  | Mejean_2024 | Economic mobility | 486 | 96 (19.8%) | Informal, prose criteria |
+  | Sanchez-Gomez_2024 | Disability / inclusion | 385 | 157 (40.8%) | Staged filters: will Claude apply stage-1 criteria, not the review topic? |
+  | van_der_Valk_2021 | Life sciences | 362 | 160 (44.2%) | Deliberately broad abstract stage |
+
+  Counts are after SYNERGY+'s open-access/abstract filter: 5,248 items and 532 abstract-stage includes in total.
+
+  Rejected, and why:
+  - Appenzeller-Herzog_2019, Kapuka_2021: no reachable full text to check the criteria against.
+  - Hanlon_2022, Ward_2020: only 19 and 12 includes left after the open-access filter, too few for usable recall CIs. fieldcheck's own validator flagged this.
+  - Oliveira_2021, Filges_2022, van_Hoorn_2020: no usable records after filtering.
+
+  **Gap:** none of the five is a global-health review, so the post-cutoff fresh set (below) should be one.
+- **Contamination check:** SYNERGY and the underlying reviews are public, so the model may have seen them. Mitigation: build a small fresh set from a review published after the model's training cutoff, and report the gap between old and fresh results. This is probably the most interesting finding to write up either way.
+- **Dual-label baseline:** SYNERGY has single final labels. Recruit 2 volunteer screeners to dual-label ~200 items from one review to get a real human-human κ.
+- **Questions the write-up answers:**
+  1. Which operating mode is defensible: sole screener, second screener, or prioritiser?
+  2. Does the cheapest model suffice for a lean team?
+  3. Where does it fail, and are those failures predictable from the criteria wording?
+  4. How much does criteria wording change recall? (dev-split ablation)
+
+## 11. Architecture
+
+- Python ≥3.11, packaged with **uv** and a committed `uv.lock`; official `anthropic` SDK.
+- Modules: `io` (load and validate), `preflight`, `runner` (batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `analysis` (taxonomy), `report` (Jinja → single HTML).
+- Task types are plugins (`ScreeningTask`, later `CodingTask`, `ExtractionTask`) sharing the runner and report.
+- Entry points: `fieldcheck run config.yaml`, plus a worked example notebook.
+- Tests: metrics checked against hand-computed fixtures; runner tested with a recorded or fake client, so CI makes no live calls.
+- Every run writes `runs/<timestamp>/` with config, raw responses, predictions.csv and report.html, so it can be reproduced and audited.
+
+## 12. Reusable assets (the role asks for these explicitly)
+
+- `templates/screening/`, `templates/qual-coding/`: config, criteria skeleton and governance template that another partner can copy.
+- **Workshop pack:** a 60-minute "Evaluate before you trust" session (slides, a hands-on exercise on a toy dataset, facilitator notes).
+- **Partner one-pager:** what fieldcheck is, what it costs, what data leaves the machine.
+
+## 13. Milestones
+
+| # | Deliverable | Done when |
+|---|---|---|
+| M1 | Repo skeleton, data loader, SYNERGY subset, metrics with tests | Metrics match hand-computed fixtures |
+| M2 | Runner: batches, caching, structured output, cost preflight | One review screened end-to-end on Haiku |
+| M3 | HTML report v1 + verdict logic | A non-technical reader can state the verdict |
+| M4 | Model comparison + failure taxonomy + stability | All three models on 4–5 reviews |
+| M5 | Contamination fresh set + dual-label baseline | Gap reported with CIs |
+| M6 | Write-up (blog post), demo video, workshop pack | Published; one real researcher has run it on their own data |
+
+The last line of M6 matters most for the application: one real researcher using it on real data, plus their quote.
+
+## 14. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Contamination inflates results | Fresh post-cutoff set; reported openly |
+| Too few positives give wide CIs | Choose reviews with enough includes; warn in the report |
+| Overfitting the prompt to the test data | Strict dev/test split; prompt frozen before test |
+| Overclaiming | Verdict logic is conservative and limitations are always rendered |
+| API spend | Haiku for development, batches, preflight confirmation |
+
+## 15. Decisions (2026-11-30)
+
+1. **Name:** fieldcheck.
+2. **Reviews:** the five in §10.
+3. **People:** recruit 2 dual screeners (M5) and 1 real researcher (M6). This is an outreach task for the author, so start early, and see `docs/OUTREACH.md`.
+4. **Visibility:** private until M3 (report v1 works end to end), then public. The commit history stays, so the build process is visible.
+
+## 16. Open questions
+
+- Which post-cutoff global-health review becomes the fresh set? It needs public title/abstract decisions, for example from a review that publishes its screening data on OSF.
+- Should the dual screeners be people who know systematic reviews (realistic baseline) or not (shows the spread)? Recommendation: people who do.

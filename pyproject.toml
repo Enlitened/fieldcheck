@@ -1,0 +1,43 @@
+[project]
+name = "fieldcheck"
+version = "0.1.0"
+description = "Evaluate Claude on your own labelled data before you rely on it."
+readme = "README.md"
+authors = [
+    { name = "Colin Sergay" }
+]
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "anthropic>=2.14.0",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+fieldcheck = "fieldcheck.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+data = [
+    "synergy-dataset>=2.2",
+]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E741"]  # I/E/U read as include/exclude/unsure
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

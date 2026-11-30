@@ -1,0 +1,100 @@
+from fieldcheck.datasets.synergy import records_to_rows
+from fieldcheck.items import Item, load_items
+from fieldcheck.splits import stratified_split
+
+
+def write(tmp_path, content):
+    p = tmp_path / "items.csv"
+    p.write_text(content, encoding="utf-8")
+    return p
+
+
+class TestLoadItems:
+    def test_accepts_label_aliases_and_keeps_metadata(self, tmp_path):
+        p = write(tmp_path, "id,text,label,label_rater2,year\na,t1,Include,yes,2020\nb,t2,0,,2021\n")
+        r = load_items(p, min_positives=1)
+        assert r.ok
+        assert r.items[0] == Item("a", "t1", "include", "include", {"year": "2020"})
+        assert r.items[1].label == "exclude"
+        assert r.items[1].label_rater2 is None
+
+    def test_reports_every_problem_at_once(self, tmp_path):
+        p = write(tmp_path, "id,text,label\na,t,include\na,t,include\n,t,exclude\nc,,exclude\nd,t,maybe\n")
+        r = load_items(p)
+        assert not r.ok
+        joined = "\n".join(r.errors)
+        assert "duplicate id 'a'" in joined
+        assert "empty id" in joined
+        assert "empty text" in joined
+        assert "unrecognised label 'maybe'" in joined
+
+    def test_missing_columns(self, tmp_path):
+        r = load_items(write(tmp_path, "id,abstract\n1,x\n"))
+        assert r.errors == ["missing required column(s): text, label"]
+
+    def test_handles_excel_bom(self, tmp_path):
+        p = tmp_path / "items.csv"
+        p.write_bytes("id,text,label\na,t,include\n".encode("utf-8-sig"))
+        assert load_items(p, min_positives=1).ok
+
+    def test_warns_on_few_positives(self, tmp_path):
+        r = load_items(write(tmp_path, "id,text,label\na,t,include\nb,t,exclude\n"))
+        assert r.ok
+        assert any("wide" in w for w in r.warnings)
+
+
+class TestSplit:
+    def items(self, n_pos, n_neg):
+        return [Item(f"p{i}", "t", "include") for i in range(n_pos)] + [
+            Item(f"n{i}", "t", "exclude") for i in range(n_neg)
+        ]
+
+    def test_stratified(self):
+        dev, test = stratified_split(self.items(20, 80), dev_fraction=0.3)
+        assert len(dev) == 30 and len(test) == 70
+        assert sum(i.label == "include" for i in dev) == 6
+
+    def test_disjoint_and_complete(self):
+        items = self.items(13, 57)
+        dev, test = stratified_split(items)
+        ids = [i.id for i in dev + test]
+        assert sorted(ids) == sorted(i.id for i in items)
+        assert len(set(ids)) == len(ids)
+
+    def test_deterministic(self):
+        items = self.items(10, 40)
+        assert stratified_split(items) == stratified_split(list(items))
+
+    def test_seed_changes_membership(self):
+        items = self.items(10, 40)
+        assert stratified_split(items, seed="a")[0] != stratified_split(items, seed="b")[0]
+
+
+def test_synergy_rows_use_abstract_stage_label():
+    records = {
+        "https://openalex.org/w2": {
+            "doi": "https://doi.org/10.1/x",
+            "title": " A title ",
+            "abstract": "An abstract.",
+            "publication_year": 2020,
+            "language_fasttext": "en",
+            "type": "article",
+            "label_included": 0,
+            "label_abstract_included": 1,
+        },
+        "https://openalex.org/w1": {"title": "t", "abstract": "a", "label_included": 0},
+    }
+    rows, skipped = records_to_rows(records)
+    assert skipped == 1
+    assert rows == [
+        {
+            "id": "W2",
+            "text": "Title: A title\n\nAbstract: An abstract.",
+            "label": "include",
+            "label_fulltext": "exclude",
+            "doi": "https://doi.org/10.1/x",
+            "publication_year": 2020,
+            "language": "en",
+            "type": "article",
+        }
+    ]
