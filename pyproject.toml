@@ -1,6 +1,6 @@
 [project]
 name = "fieldcheck"
-version = "0.1.0"
+version = "0.1.1"
 description = "Evaluate Claude on your own labelled data before you rely on it."
 readme = "README.md"
 authors = [
