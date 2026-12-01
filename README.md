@@ -175,6 +175,12 @@ Every metric is a pure function in [`metrics.py`](src/fieldcheck/metrics.py), te
 
 Your data stays on your machine except for the API calls themselves, and those carry only the text column, with the instructions and your criteria. Every run's `summary.json` records what was sent and where, and the report has a "what left your machine" section. A governance template you can hand to an ethics or IT office is planned.
 
+## Independence and interests
+
+fieldcheck is my own project. It isn't affiliated with, funded by or endorsed by Anthropic or any screening-tool vendor, and I pay for the API calls myself. I'm an AI engineer, and this is also part of my portfolio: I work with these models and I'm interested in roles that deploy them, so I'm not a neutral party. That's why every prompt, run and result is published here, including the many where Claude falls short.
+
+Questions, corrections and offers to help are welcome as [GitHub issues](../../issues).
+
 ## Roadmap
 
 | | Milestone | Status |
