@@ -173,7 +173,8 @@ td.best { font-weight: 650; }
 
 <h2>In short</h2>
 <p>For each review: the most trusting way of working any model's evidence supports, and the cheapest model that got there.
-  The same rules as the per-run reports apply, so "provisional" and "not yet shown" mean what they mean there.</p>
+  The same rules as the per-run reports apply, so "provisional" and "not yet shown" mean what they mean there. Picking the
+  best of three models favours a lucky result, so read a verdict only one model reached as weaker (see Limitations).</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Review</th><th>Best verdict reached</th><th>Cheapest model that reached it</th><th>Also reached by</th></tr></thead>
   <tbody>
@@ -407,6 +408,8 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
       <td class="num">p = 0.31</td></tr>
   </tbody>
 </table></div>
+<p class="small">Over all reviews, the share of includes kept by Claude Sonnet 5.5 minus the share kept by
+  Claude Haiku 5.5: +1.6 points (95% CI −1.0 to +4.2).</p>
 <h3>Claude Haiku 5.5 against Claude Opus 5.5</h3>
 <div class="table-wrap"><table>
   <thead><tr><th>Review</th><th>Includes</th><th>Both kept</th><th>Only Claude Haiku 5.5</th>
@@ -427,6 +430,8 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
       <td class="num">p = 0.06</td></tr>
   </tbody>
 </table></div>
+<p class="small">Over all reviews, the share of includes kept by Claude Opus 5.5 minus the share kept by
+  Claude Haiku 5.5: −3.2 points (95% CI −6.3 to −0.2).</p>
 <h3>Claude Sonnet 5.5 against Claude Opus 5.5</h3>
 <div class="table-wrap"><table>
   <thead><tr><th>Review</th><th>Includes</th><th>Both kept</th><th>Only Claude Sonnet 5.5</th>
@@ -447,7 +452,30 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
       <td class="num">p &lt; 0.001</td></tr>
   </tbody>
 </table></div>
-<p class="small">Five reviews and three model pairs make many tests. Read single-review p-values as a guide, not proof.</p>
+<p class="small">Over all reviews, the share of includes kept by Claude Opus 5.5 minus the share kept by
+  Claude Sonnet 5.5: −4.8 points (95% CI −7.4 to −2.3).</p>
+<h3>Under the cautious filter</h3>
+<p>The same comparison when only excludes at confidence 5 are dropped. This is the rule behind every "drop records unread"
+  result here, so a difference in confidence matters as much as a difference in decision.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Models (A against B)</th><th>Includes</th><th>Only A kept</th><th>Only B kept</th><th>McNemar</th>
+    <th>B minus A</th></tr></thead>
+  <tbody>
+    <tr><td>Claude Haiku 5.5 against Claude Sonnet 5.5</td><td class="num">372</td>
+      <td class="num">1</td><td class="num">9</td><td class="num">p = 0.02</td>
+      <td class="num">+2.2 points (95% CI +0.5 to +3.8)</td></tr>
+    <tr><td>Claude Haiku 5.5 against Claude Opus 5.5</td><td class="num">372</td>
+      <td class="num">3</td><td class="num">8</td><td class="num">p = 0.23</td>
+      <td class="num">+1.3 points (95% CI −0.4 to +3.1)</td></tr>
+    <tr><td>Claude Sonnet 5.5 against Claude Opus 5.5</td><td class="num">372</td>
+      <td class="num">3</td><td class="num">0</td><td class="num">p = 0.25</td>
+      <td class="num">−0.8 points (95% CI −1.7 to +0.1)</td></tr>
+  </tbody>
+</table></div>
+<p class="small">Five reviews, three model pairs and two rules make many tests. Read single-review p-values as a guide, not
+  proof. Pooling adds up records across reviews; each record is still compared with itself, so the test stays valid, but
+  the pooled difference is weighted towards the reviews with the most includes. The difference's interval is the usual
+  approximate one for paired proportions.</p>
 
 <h2>Why Claude missed includes</h2>
 <p>Every record the team included and a model excluded is coded with one failure type, tried in the order below, and the
@@ -562,22 +590,29 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
 <h2>Same model, same records, asked again</h2>
 <p>A fixed 10% of each test split (chosen by label, the same records for every model) was scored again. With the main run,
   each record has 3 answers. A record "flips" when its answers differ. Changes in
-  confidence alone don't count.</p>
+  confidence alone don't count as flips, but they can still change what the cautious filter drops, so that is shown too.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Model</th><th>Records</th><th>Any change of answer</th><th>Changed whether it is kept</th>
-    <th>Includes whose "kept" changed</th><th>Flips: unsure or not fully confident</th><th>Flips: confidence 5</th></tr></thead>
+    <th>Includes whose "kept" changed</th><th>Changed whether the cautious filter drops it</th><th>Includes: same</th>
+    <th>Flips: unsure or not fully confident</th><th>Flips: confidence 5</th></tr></thead>
   <tbody>
     <tr><td>Claude Haiku 5.5</td><td class="num">367</td>
       <td class="num">7% (95% CI 4–10%)</td><td class="num">5% (95% CI 4–8%)</td>
+      <td class="num">3 of 37</td>
+      <td class="num">13% (95% CI 10–16%)</td>
       <td class="num">3 of 37</td>
       <td class="num">23 of 119</td><td class="num">1 of 248</td></tr>
     <tr><td>Claude Sonnet 5.5</td><td class="num">367</td>
       <td class="num">3% (95% CI 2–5%)</td><td class="num">2% (95% CI 1–4%)</td>
       <td class="num">1 of 37</td>
+      <td class="num">8% (95% CI 5–11%)</td>
+      <td class="num">0 of 37</td>
       <td class="num">11 of 126</td><td class="num">0 of 241</td></tr>
     <tr><td>Claude Opus 5.5</td><td class="num">367</td>
       <td class="num">1% (95% CI 0–3%)</td><td class="num">1% (95% CI 0–3%)</td>
       <td class="num">0 of 37</td>
+      <td class="num">6% (95% CI 4–9%)</td>
+      <td class="num">1 of 37</td>
       <td class="num">4 of 98</td><td class="num">0 of 269</td></tr>
   </tbody>
 </table></div>
@@ -655,13 +690,28 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
     so differences of a few records are within chance.</li>
   <li><strong>One prompt, one effort level.</strong> The prompt was tuned on dev splits with Claude Haiku 5.5 and frozen. A prompt tuned on
     another model might do better with it. Effort was medium for every model.</li>
-  <li><strong>Public reviews.</strong> All five reviews are public, so any model may have seen them in training.</li>
-  <li><strong>The team's labels are the reference.</strong> They are one team's title-and-abstract decisions, without a second screener's labels.
-    Some "misses" may be label questions; the failure taxonomy counts those it can see.</li>
+  <li><strong>Public reviews.</strong> All five reviews are public, so any model may have seen them in training. That would
+    make recall look better than on new work, most of all for the studies that reached the final reviews, which the
+    published papers cite.</li>
+  <li><strong>The team's labels are the reference.</strong> There is one title-and-abstract decision per record. Two screeners
+    reached it in Filges_2018, Mejean_2024 and van_der_Valk_2021 (with different rules for settling disagreements), mostly
+    one did in Butink_2023, and the Sanchez-Gomez_2024 paper doesn't say. No review has a separate second screener's labels
+    to compare people with each other. Some "misses" may be label questions; the
+    failure taxonomy counts those it can see.</li>
+  <li><strong>Choosing the best result.</strong> "Best verdict reached" takes the most trusting verdict of three models, and every
+    verdict is one of many checks against a bar. Each check alone has about a 1 in 40 chance of passing by luck at the bar,
+    but across this many checks a lucky pass somewhere is far more likely. A verdict reached by one model on one review
+    needs repeating on new records.</li>
+  <li><strong>Intervals cover records, not reviews.</strong> Each interval says how far the figure could move on more records like
+    this review's. It doesn't cover a new search or a new review. Recall differs between reviews, so the pooled figures are a
+    summary, not an estimate for reviews in general.</li>
+  <li><strong>WSS@95 isn't comparable to published benchmarks.</strong> Here it ranks one zero-shot answer per record, with
+    few distinct scores and many ties, and the best possible value depends on how common includes are. Benchmarks such as
+    ASReview's simulate active learning, which is a different method.</li>
   <li><strong>Costs are estimates</strong> from token counts and list prices (<a href="https://platform.claude.com/docs/en/about-claude/pricing">https://platform.claude.com/docs/en/about-claude/pricing</a>), at Message Batches' half price.</li>
 </ul>
 
-<footer>Made by fieldcheck 0.1.0 on 2026-11-30T21:04:34+11:00 from 15 main runs and stability reruns for 3 models.</footer>
+<footer>Made by fieldcheck 0.1.0 on 2026-12-01T21:08:21+11:00 from 15 main runs and stability reruns for 3 models.</footer>
 </main>
 </body>
 </html>

@@ -130,8 +130,8 @@ td.best { font-weight: 650; }
       <td class="num">{{ pooled.p_value|p_value }}</td></tr>
   </tbody>
 </table></div>
-<p class="small">Over all reviews, {{ pooled.model_b|model }} kept {{ pooled.difference()|points }} of the includes,
-  compared with {{ pooled.model_a|model }}.</p>
+<p class="small">Over all reviews, the share of includes kept by {{ pooled.model_b|model }} minus the share kept by
+  {{ pooled.model_a|model }}: {{ pooled.difference()|points }}.</p>
 {% endfor %}
 {% if c.cautious_pairs %}
 <h3>Under the cautious filter</h3>
@@ -272,8 +272,9 @@ td.best { font-weight: 650; }
     make recall look better than on new work, most of all for the studies that reached the final reviews, which the
     published papers cite.</li>
   <li><strong>The team's labels are the reference.</strong> There is one title-and-abstract decision per record. Two screeners
-    reached it in four reviews (with different rules for settling disagreements) and mostly one in Butink_2023, and no review
-    has a separate second screener's labels to compare people with each other. Some "misses" may be label questions; the
+    reached it in Filges_2018, Mejean_2024 and van_der_Valk_2021 (with different rules for settling disagreements), mostly
+    one did in Butink_2023, and the Sanchez-Gomez_2024 paper doesn't say. No review has a separate second screener's labels
+    to compare people with each other. Some "misses" may be label questions; the
     failure taxonomy counts those it can see.</li>
   <li><strong>Choosing the best result.</strong> "Best verdict reached" takes the most trusting verdict of three models, and every
     verdict is one of many checks against a bar. Each check alone has about a 1 in 40 chance of passing by luck at the bar,

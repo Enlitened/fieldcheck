@@ -37,7 +37,7 @@ Two milestones depend on people, not code. If you can help with either, please o
 >
 > I'm an AI engineer in Sydney. I've built fieldcheck, a free open source tool that tests how Claude would have done on a screening or coding job you've already finished. Your team's decisions are the answer key. It runs on your own computer and only the record text and your criteria go to the API.
 >
-> The report shows which of your includes Claude would have missed and what it would cost. It doesn't touch your project. On five public reviews the cheapest Claude model kept 88% of the team's includes, about the same as the mid-range model at a fifteenth of the price. That was enough for a possible second screener on two reviews. It fell short on the other three.
+> The report shows which of your includes Claude would have missed and what it would cost. It doesn't touch your project. On five public reviews the cheapest Claude model kept 88% of the team's includes, with no clear difference from the mid-range model, at a fifteenth of the price. That was enough for a possible second screener on two reviews. It fell short on the other three.
 >
 > Could we run it together on one past review? It'd take about an hour and I'd cover the API cost. Nothing gets published without your written OK. You'd see the report first.
 >

@@ -18,7 +18,7 @@ Not "is AI good?" but **"is it good enough for this task, on our records, in the
 |---|---|---|
 | Sole screener | Claude decides; a person reads its unsure records | Your target, usually 95% |
 | Cautious filter | Claude drops only its most confident excludes; a person screens the rest | Your target, usually 95% |
-| Second screener | One person and Claude both screen everything; a record goes on unless both exclude it | About one person's recall (80% as a stand-in) |
+| Second screener | One person and Claude both screen everything; a record goes on unless both exclude it | About one person's recall (80% as a stand-in; published estimates are higher, about 87% to 95%) |
 
 "Not yet shown" means the test was too small or too close to tell. "Provisional" means test further before changing how you work.
 

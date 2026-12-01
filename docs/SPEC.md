@@ -163,14 +163,14 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
   - Hanlon_2022, Ward_2020: only 19 and 12 includes left after the open-access filter, too few for usable recall CIs. fieldcheck's own validator flagged this.
   - Oliveira_2021, Filges_2022, van_Hoorn_2020: no usable records after filtering.
 
-  **Power:** with a 30/70 split, only Sanchez-Gomez_2024 and van_der_Valk_2021 have test splits big enough to show 95% recall (110 and 112 includes); `fieldcheck validate` reports this for any file. Held-out results (prompt v2 frozen, all five test splits, Haiku, Sonnet and Opus 5.5 at medium effort): every model is provisionally a second screener on Sanchez-Gomez_2024 and van_der_Valk_2021, and not yet shown or not suitable on the three lower-prevalence reviews. Dropping records unread was shown once, just: Sonnet as a cautious filter on van_der_Valk_2021 (111 of 112 kept, low end 95.1%). Pooled, Haiku and Sonnet keep about as many includes (329 and 335 of 372; McNemar p = 0.31), and Opus keeps fewer (317; p < 0.001 against Sonnet). See `examples/README.md` and `docs/compare.html`.
+  **Power:** with a 30/70 split, only Sanchez-Gomez_2024 and van_der_Valk_2021 have test splits big enough to show 95% recall (110 and 112 includes); `fieldcheck validate` reports this for any file. Held-out results (prompt v2 frozen, all five test splits, Haiku, Sonnet and Opus 5.5 at medium effort): every model is provisionally a second screener on Sanchez-Gomez_2024 and van_der_Valk_2021, and not yet shown or not suitable on the three lower-prevalence reviews. Dropping records unread passed once, at the edge, so it isn't yet shown: Sonnet as a cautious filter on van_der_Valk_2021 (111 of 112 kept, low end 95.1%). Pooled, Haiku and Sonnet show no clear difference in includes kept with unsure records checked (329 and 335 of 372; McNemar p = 0.31; Sonnet +1.6 points, 95% CI −1.0 to +4.2), but under the cautious filter Sonnet kept 9 that Haiku dropped against 1 (p = 0.02). Opus keeps fewer (317; p < 0.001 against Sonnet). See `examples/README.md` and `docs/compare.html`.
 
   **Gap:** none of the five is a global-health review, so the post-cutoff fresh set (below) should be one.
 - **Contamination check:** SYNERGY and the underlying reviews are public, so the model may have seen them. Mitigation: build a small fresh set from a review published after the model's training cutoff, and report the gap between old and fresh results. This is probably the most interesting finding to write up either way.
 - **Dual-label baseline:** SYNERGY has single final labels. Recruit 2 volunteer screeners to dual-label ~200 items from one review to get a real human-human κ.
 - **Questions the write-up answers:**
   1. Which operating mode is defensible: sole screener, second screener, or prioritiser?
-  2. Does the cheapest model suffice for a lean team? (M4: on these five reviews, yes. Haiku keeps as many includes as Sonnet within chance, at a fifteenth of the cost; the dearer models buy steadier answers, not a better verdict.)
+  2. Does the cheapest model suffice for a lean team? (M4: worth trying first, not shown equal. With unsure records checked, Haiku and Sonnet show no clear difference, at a fifteenth of the cost; Sonnet makes fewer fully confident misses, which matters for the cautious filter, and gives steadier answers.)
   3. Where does it fail, and are those failures predictable from the criteria wording?
   4. How much does criteria wording change recall? (dev-split ablation)
 
@@ -222,7 +222,7 @@ The last line of M6 matters most: one real researcher using it on real data and 
 
 ## 16. Open questions
 
-- What should the second-screener bar be? 80% is a placeholder. Published estimates of how many relevant studies a single human screener misses should set the default, and the dual-label baseline (M5) measures "human OR Claude" recall directly.
+- What should the second-screener bar be? 80% is a placeholder, and lenient: published estimates of one human screener's recall run from about 87% (Gartlehner et al. 2020, J Clin Epidemiol 121, pages 20 to 28) to a median of 95% (Waffenschmidt et al. 2019, BMC Med Res Methodol 19:132). The dual-label baseline (M5) measures "human OR Claude" recall directly, and could replace this bar.
 
 - Which post-cutoff global-health review becomes the fresh set? It needs public title/abstract decisions, for example from a review that publishes its screening data on OSF.
 - Should the dual screeners be people who know systematic reviews (realistic baseline) or not (shows the spread)? Recommendation: people who do.
