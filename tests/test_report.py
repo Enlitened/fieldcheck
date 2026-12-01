@@ -94,7 +94,7 @@ class TestPureHelpers:
     def test_strip_svg(self):
         svg = report.recall_strip_svg([("A <x>", proportion(12, 16))], Policy())
         assert svg.startswith("<svg") and "A &lt;x&gt;" in svg
-        assert "Your target 95%" in svg and "Second screener 80%" in svg
+        assert "Your target 95%" in svg and "Second screener 87%" in svg
         assert "75%" in svg
 
 

@@ -357,7 +357,7 @@ def build(
     """Read a run folder and compute everything the report shows.
 
     ``recall_target`` defaults to the run config's ``recall_target`` (normally 95%).
-    ``second_screener_recall`` defaults to 80%, or to the recall target if that is lower.
+    ``second_screener_recall`` defaults to 87%, or to the recall target if that is lower.
     ``redact`` leaves out abstracts, Claude's reasons and error details, for a copy to share;
     it defaults to on for a copy made with ``fieldcheck export``.
     """

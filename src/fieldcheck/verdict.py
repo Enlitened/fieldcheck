@@ -26,9 +26,12 @@ The ways of working, from most to least trust placed in Claude:
   for one human screener. What Claude adds to a person is measured only when the data
   has a second person's labels, and is then reported beside the verdict.
 
-If none clears its bar but one does on the headline figure, the verdict is "not yet
-shown" (usually too few includes), otherwise "not suitable". Too many unanswered
-records or includes, or no includes at all, give "can't judge".
+If none clears its bar on the low end of its interval, but at least one could on the
+high end, the verdict is "not yet shown": the data can't tell either way, usually
+because there are too few includes. "Not suitable" needs the evidence against: every
+way of working misses its bars even at the high end of its interval (or rules out too
+few excludes). So a lucky sample is unlikely to pass, and an unlucky one is unlikely to
+fail. Too many unanswered records or includes, or no includes at all, give "can't judge".
 """
 
 from __future__ import annotations
@@ -80,6 +83,11 @@ ONE_LINE = {
 
 
 # ---------------------------------------------------------------- formatting
+
+
+NOT_YET_BELOW = (
+    "There isn't enough evidence yet to say whether Claude is good enough for screening records like these."
+)
 
 
 def pct(x: float, digits: int = 0) -> str:
@@ -181,16 +189,22 @@ def split_caveat(split: str) -> str:
 # ---------------------------------------------------------------- inputs
 
 
+HUMAN_SCREENER_RECALL = 0.87  # single-reviewer sensitivity, Gartlehner et al. 2020 (86.6%)
+
+
 @dataclass(frozen=True)
 class Policy:
     """The bars each way of working must clear. Change them to suit your review.
 
-    ``second_screener_recall`` is a placeholder for what one human screener achieves.
-    Set it to your own screeners' recall if you know it.
+    ``second_screener_recall`` stands in for what one human screener achieves. The
+    default, 87%, is the single-reviewer sensitivity in Gartlehner et al. 2020 (86.6%,
+    J Clin Epidemiol 121:20-28); Waffenschmidt et al. 2019 found a median of 95%, so it
+    is the lenient end of the published range. Set it to your own screeners' recall if
+    you know it.
     """
 
     recall_target: float = 0.95
-    second_screener_recall: float = 0.80
+    second_screener_recall: float = HUMAN_SCREENER_RECALL
     min_screen_out: float = 0.50
     max_unanswered: float = 0.05
     min_positives: int = 30
@@ -302,7 +316,8 @@ class Check:
     kept: str
     bar: str
     passed: bool
-    promising: bool  # clears the bar on the headline figure, though not on the low end
+    undecided: bool  # the interval reaches the bar, but its low end doesn't: more data could go either way
+    headline_clears: bool = False  # the headline figure itself clears the bar
 
 
 @dataclass(frozen=True)
@@ -334,8 +349,10 @@ def check(option: Option, policy: Policy, alone: Estimate | None = None) -> Chec
     r = option.recall
     d = _digits_near(r, bar)
     if option.way == SECOND:
-        bar_text = (
-            f"Low end of recall at least {pct_bar(bar)} (a stand-in for one human screener; set your own)"
+        bar_text = f"Low end of recall at least {pct_bar(bar)} " + (
+            "(one human screener's recall in a published trial; set your own)"
+            if bar == HUMAN_SCREENER_RECALL
+            else "(your stand-in for one human screener)"
         )
         kept = (
             f"Claude's includes and unsures kept {r.successes} of {r.total} includes: {estimate_text(r, d)}"
@@ -355,7 +372,8 @@ def check(option: Option, policy: Policy, alone: Estimate | None = None) -> Chec
         kept=kept,
         bar=bar_text,
         passed=screens and _at_least(r.low, bar),
-        promising=screens and _at_least(r.value, bar) and not _at_least(r.low, bar),
+        undecided=screens and _at_least(r.high, bar) and not _at_least(r.low, bar),
+        headline_clears=screens and _at_least(r.value, bar),
     )
 
 
@@ -430,19 +448,23 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
     checks = tuple(check(ev.option(w), policy, ev.recall_alone if w == SECOND else None) for w in WAYS)
     by_way = {c.way: c for c in checks}
     passed = [w for w in WAYS if by_way[w].passed]
-    promising = [w for w in WAYS if by_way[w].promising]
+    undecided = [w for w in WAYS if by_way[w].undecided]
+    # name the way whose headline clears its bar, if any; otherwise the one whose interval reaches it
+    closest = ([w for w in undecided if by_way[w].headline_clears] or undecided or [None])[0]
 
     if passed:
         mode = passed[0]
         headline = _passed_headline(ev, policy, mode)
-    elif promising:
+    elif closest:
         mode = NOT_YET
-        headline = _promising_headline(ev, policy, promising[0])
+        headline = _promising_headline(ev, policy, closest)
     else:
         mode = NOT_SUITABLE
         headline = _failed_headline(ev, policy)
 
     one_line = ONE_LINE[mode]
+    if mode == NOT_YET and not by_way[closest].headline_clears:
+        one_line = NOT_YET_BELOW
     notes = []
     if mode == SECOND and ev.baseline is None:
         provisional.append(
@@ -467,7 +489,7 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
                 f"Only {b.union.total} of the records with a second person's label were ones your team "
                 "included. That is too few to tell whether Claude catches the studies a person misses."
             )
-    cautious_named = mode == CAUTIOUS or (mode == NOT_YET and promising[0] == CAUTIOUS)
+    cautious_named = mode == CAUTIOUS or (mode == NOT_YET and closest == CAUTIOUS)
     if ev.split != "test" and cautious_named:
         provisional.append(
             "The cautious filter relies on Claude's confidence meaning something. Its rule (drop only "
@@ -596,10 +618,21 @@ def _promising_headline(ev: Evidence, policy: Policy, way: str) -> str:
         if r.successes == r.total
         else f"{r.successes} of your team's {r.total}"
     )
+    asked = "you asked for" if way != SECOND else "the bar is"
+    if not _at_least(r.value, bar_value):
+        d = _digits_near(r, bar_value)
+        below = "below the " + pct_bar(bar_value) + (" you asked for" if way != SECOND else " bar")
+        return (
+            f"Not yet shown. Closest: as {role}, {who} kept {count} includes ({pct(r.value, d)}), {below}"
+            f"{',' if gain else ''}{gain}. With {r.total} includes the true figure could be anywhere "
+            f"from {pct(r.low, d)} to {pct(r.high, d)}, so this can't tell whether it reaches "
+            f"{pct_bar(bar_value)}. If Claude really "
+            f"keeps {pct(r.value, d)}, more records would most likely show it falls short."
+        )
     return (
         f"Not yet shown. Closest: as {role}, {who} kept {count} includes{gain}. "
         f"But {o.recall.total} includes are too few to be sure: the true figure could be as low "
-        f"as {low}, and {'you asked for' if way != SECOND else 'the bar is'} {bar}. "
+        f"as {low}, and {asked} {bar}. "
         f"{_settle(ev, policy, way)}"
     )
 
@@ -611,17 +644,24 @@ def _failed_headline(ev: Evidence, policy: Policy) -> str:
             f"Not suitable for screening these records. Claude rules out only {pct(sole.screen_out)} of the "
             "records your team excluded, so it saves little reading and sends most of them on to full text."
         )
+    # The sole screener rules out enough, so it (and the second screener, with the same recall)
+    # failed on recall: even the high end of the interval is below both bars.
+    second, target = policy.second_screener_recall, policy.recall_target
+    high, bar = pct_against(sole.recall.high, second)
     if not _at_least(cautious.screen_out, policy.min_screen_out):
         careful = (
-            f"and it is fully confident about too few of its excludes ({pct(cautious.screen_out)} of your "
-            "team's excludes) for a cautious filter to save reading"
+            f"It is also fully confident about too few of its excludes ({pct(cautious.screen_out)} of your "
+            "team's excludes) for a cautious filter to save reading."
         )
     else:
+        c_high, c_bar = pct_against(cautious.recall.high, target)
         careful = (
-            f"and even dropping only the excludes it is fully confident about kept just "
-            f"{kept_text(cautious.recall)}"
+            "Dropping only the excludes it is fully confident about kept just "
+            f"{kept_text(cautious.recall, target)}; even the high end, {c_high}, is below your {c_bar} "
+            "target."
         )
     return (
         f"Not suitable for screening these records. With all its excludes dropped, Claude kept "
-        f"{kept_text(sole.recall)}, {careful}. Your target is {pct_bar(policy.recall_target)}."
+        f"{kept_text(sole.recall, second)}. Even the high end of that interval, {high}, is below the {bar} "
+        f"a second screener needs. {careful}"
     )

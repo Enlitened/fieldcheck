@@ -52,7 +52,7 @@ from fieldcheck.taxonomy import (
     missed_includes,
     tally,
 )
-from fieldcheck.verdict import CAUTIOUS, MODE_LABELS, SOLE, _digits_near, estimate_text
+from fieldcheck.verdict import CAUTIOUS, MODE_LABELS, SOLE, WAYS, _digits_near, estimate_text
 
 COMPARE_NAME = "compare.html"
 EXAMPLES_PER_TYPE = 3
@@ -142,6 +142,15 @@ class Comparison:
         """The most trusting verdict any model reached on ``review``, and who reached it, cheapest first."""
         verdicts = {m: res.data.verdict.mode for m in self.models if (res := self.result(review, m))}
         return best_verdict(verdicts, self.models)
+
+    def lone_pass(self, review: str) -> bool:
+        """True when a way of working was named for ``review`` by only one of several models.
+
+        Taking the best of several tries favours a lucky result, so such a verdict is
+        provisional: it needs repeating on new records."""
+        best, who = self.best(review)
+        ran = sum(1 for m in self.models if self.result(review, m))
+        return best in WAYS and len(who) == 1 and ran > 1
 
 
 def _meta(folder: Path) -> dict:

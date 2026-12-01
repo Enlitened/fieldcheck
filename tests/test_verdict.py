@@ -9,6 +9,7 @@ from fieldcheck.verdict import (
     CAUTIOUS,
     NOT_SUITABLE,
     NOT_YET,
+    NOT_YET_BELOW,
     SECOND,
     SOLE,
     WAYS,
@@ -173,11 +174,11 @@ class TestPolicy:
         p = Policy()
         assert (p.recall_target, p.second_screener_recall, p.min_screen_out, p.max_unanswered) == (
             0.95,
-            0.80,
+            0.87,  # one human screener's recall in Gartlehner et al. 2020
             0.50,
             0.05,
         )
-        assert p.bar(SOLE) == p.bar(CAUTIOUS) == 0.95 and p.bar(SECOND) == 0.80
+        assert p.bar(SOLE) == p.bar(CAUTIOUS) == 0.95 and p.bar(SECOND) == 0.87
 
     @pytest.mark.parametrize(
         "kw",
@@ -210,7 +211,7 @@ class TestDecide:
         assert "Not suitable as the sole screener" in v.headline
 
     def test_second_screener(self):
-        # 95 of 100: low end 88.8%, short of 95% but above the 80% second-screener bar.
+        # 95 of 100: low end 88.8%, short of 95% but above the 87% second-screener bar.
         v = decide(evidence(sole=(95, 800), cautious=(95, 600)))
         assert v.mode == SECOND
         assert "second screener" in v.headline
@@ -229,7 +230,10 @@ class TestDecide:
         # at 100% kept, 95% takes 73 includes; its test split has 38
         assert "a test set needs about 73 includes for a good (80%) chance of showing 95%" in v.headline
         assert "test split has only 38, so this data can't settle it" in v.headline
-        assert [c.promising for c in v.checks] == [False, True, False]
+        # 12 of 16 (high end 90%) can't reach 95% but might reach 87%; only the cautious filter's
+        # headline clears its bar, so it is the one named
+        assert [c.undecided for c in v.checks] == [False, True, True]
+        assert [c.headline_clears for c in v.checks] == [False, True, False]
         assert not any(c.passed for c in v.checks)
         assert any("10 of 16" in n for n in v.notes)  # if nobody checks unsure
         assert len(v.provisional) == 3
@@ -241,8 +245,11 @@ class TestDecide:
         assert "test split has 110, so it could settle it" in v.headline
 
     def test_barely_above_the_bar_is_not_settleable(self):
-        # Mejean_2024 test: 54 of 67 against the 80% second-screener bar
-        v = decide(evidence(sole=(54, 250), cautious=(54, 100), total=340, positives=67))
+        # Mejean_2024 test: 54 of 67 against an 80% second-screener bar
+        v = decide(
+            evidence(sole=(54, 250), cautious=(54, 100), total=340, positives=67),
+            Policy(second_screener_recall=0.80),
+        )
         assert v.mode == NOT_YET
         assert "as a second screener, Claude's includes and unsures kept 54 of your team's 67" in v.headline
         assert "barely above the 80% bar, so no realistic test set would settle it" in v.headline
@@ -286,12 +293,42 @@ class TestDecide:
         v = decide(evidence(sole=(100, 0), cautious=(100, 0)))
         assert v.mode == NOT_SUITABLE
         assert "rules out only 0% of the records your team excluded" in v.headline
-        assert not any(c.passed or c.promising for c in v.checks)
+        assert not any(c.passed or c.undecided for c in v.checks)
 
     def test_keeping_most_irrelevant_records_fails(self):
         # Perfect recall, but Claude rules out only 100 of 900 excludes: 900 go on to full text.
         v = decide(evidence(sole=(100, 100), cautious=(100, 100)))
         assert v.mode == NOT_SUITABLE and "rules out only 11%" in v.headline
+
+    def test_a_wide_interval_below_the_bar_is_not_yet_shown(self):
+        # Filges_2018 test: 32 of 38 kept (84%), cautious 36 of 38 (94.7%, 95% CI 82.7-98.5%).
+        # The headline misses every bar, but the interval still reaches 95%: the data can't tell.
+        v = decide(evidence(sole=(32, 600), cautious=(36, 520), total=648, positives=38))
+        assert v.mode == NOT_YET and v.one_line == NOT_YET_BELOW
+        assert v.headline.startswith(
+            "Not yet shown. Closest: as a cautious filter, Claude kept 36 of your team's 38 includes "
+            "(94.7%), below the 95% you asked for, and would have spared"
+        )
+        assert "anywhere from 82.7% to 98.5%, so this can't tell whether it reaches 95%" in v.headline
+        assert "more records would most likely show it falls short" in v.headline
+        assert [c.headline_clears for c in v.checks] == [False, False, False]
+
+    def test_a_promising_way_is_named_before_one_that_only_might_reach_its_bar(self):
+        # sole 92 of 100 might reach 95% (high end 96%); second screener's headline clears 87%
+        v = decide(evidence(sole=(92, 800), cautious=(93, 600)))
+        assert v.mode == NOT_YET and "as a second screener" in v.headline
+        assert v.one_line.startswith("The early results are promising")
+
+    def test_not_suitable_needs_the_high_end_below_every_bar(self):
+        # Mejean_2024 Opus: 51 of 67 (95% CI 65-85%), and a cautious filter that rules out only 40%
+        v = decide(evidence(sole=(51, 250), cautious=(67, 109), total=340, positives=67))
+        assert v.mode == NOT_SUITABLE
+        assert (
+            "Even the high end of that interval, 85%, is below the 87% a second screener needs" in v.headline
+        )
+        assert "fully confident about too few of its excludes (40% of your team's excludes)" in v.headline
+        # the same 81% from only 16 includes can't rule out 87% (high end 93%): not yet shown
+        assert decide(evidence(sole=(13, 60), cautious=(13, 30), total=80, positives=16)).mode == NOT_YET
 
     def test_not_suitable_on_recall(self):
         v = decide(evidence(sole=(5, 200), cautious=(8, 150), total=277, positives=16))
@@ -323,6 +360,12 @@ class TestDecide:
     def test_second_screener_bar_is_configurable(self):
         ev = evidence(**FILGES)  # low end of Claude's own recall 50.5%
         assert decide(ev, Policy(second_screener_recall=0.5)).mode == SECOND
+        bars = {c.way: c.bar for c in decide(ev, Policy(second_screener_recall=0.5)).checks}
+        assert bars[SECOND].startswith(
+            "Low end of recall at least 50% (your stand-in for one human screener)"
+        )
+        bars = {c.way: c.bar for c in decide(ev).checks}
+        assert "87% (one human screener's recall in a published trial; set your own)" in bars[SECOND]
 
     def test_mixed_split_and_sampled_runs_are_provisional(self):
         ok = dict(sole=(200, 700), cautious=(200, 600), positives=200)
@@ -390,12 +433,13 @@ class TestDecide:
         assert any("Only 0 of the records" in p for p in v.provisional)
 
     def test_second_screener_headline_when_no_recall_reached_the_target(self):
-        v = decide(evidence(sole=(92, 800), cautious=(94, 600)))
+        # 94 of 100: low end 87.5%, just over the 87% bar; the cautious filter's low end is 90.2%
+        v = decide(evidence(sole=(94, 800), cautious=(96, 600)))
         assert v.mode == SECOND and "no way of doing that reached your 95% target" in v.headline
 
     def test_cautious_note_only_when_the_cautious_filter_is_named(self):
         # passes as a second screener while the cautious filter is merely promising, on dev
-        v = decide(evidence(sole=(90, 800), cautious=(97, 600), split="dev", baseline=BASELINE))
+        v = decide(evidence(sole=(94, 800), cautious=(97, 600), split="dev", baseline=BASELINE))
         assert v.mode == SECOND and not any("independent evidence" in p for p in v.provisional)
 
     def test_rescored_test_split_is_provisional(self):
@@ -421,4 +465,4 @@ class TestCheck:
         assert second.reading == "One person screens all 277, instead of two. Claude also sends 18 forward"
         assert second.kept.startswith("Claude's includes and unsures kept 12 of 16")
         assert "Its includes alone kept 10" in second.kept
-        assert "stand-in for one human screener" in second.bar
+        assert "one human screener's recall in a published trial" in second.bar

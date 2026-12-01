@@ -20,21 +20,21 @@ EXPECTED = {
     "filges-2018-dev-v1": NOT_YET,
     "filges-2018-dev-v2": NOT_YET,
     "filges-2018-test-v2": NOT_YET,
-    "sanchez-gomez-2024-dev-v2": SECOND,
-    "sanchez-gomez-2024-test-v2": SECOND,
-    "van-der-valk-2021-dev-v2": SECOND,
-    "van-der-valk-2021-test-v2": SECOND,
+    "sanchez-gomez-2024-dev-v2": NOT_YET,
+    "sanchez-gomez-2024-test-v2": NOT_YET,
+    "van-der-valk-2021-dev-v2": NOT_YET,
+    "van-der-valk-2021-test-v2": NOT_YET,
     # M4: the same frozen prompt and test splits, scored once by Sonnet and once by Opus
     "butink-2023-test-v2-sonnet": NOT_YET,
     "filges-2018-test-v2-sonnet": NOT_YET,
     "mejean-2024-test-v2-sonnet": NOT_YET,
     "sanchez-gomez-2024-test-v2-sonnet": SECOND,
     "van-der-valk-2021-test-v2-sonnet": CAUTIOUS,
-    "butink-2023-test-v2-opus": NOT_SUITABLE,
+    "butink-2023-test-v2-opus": NOT_YET,
     "filges-2018-test-v2-opus": NOT_YET,
     "mejean-2024-test-v2-opus": NOT_SUITABLE,
-    "sanchez-gomez-2024-test-v2-opus": SECOND,
-    "van-der-valk-2021-test-v2-opus": SECOND,
+    "sanchez-gomez-2024-test-v2-opus": NOT_YET,
+    "van-der-valk-2021-test-v2-opus": NOT_YET,
 }
 STABILITY = EXAMPLES / "stability"  # stability reruns: two per model per review
 
@@ -68,6 +68,11 @@ def test_published_comparison_rebuilds(tmp_path):
         "claude-opus-5-5": (317, 372),
     }
     assert set(c.stability) == set(kept)
+    # a way of working that only one of the three models reached is provisional on the page
+    lone = {r for r in c.reviews if c.lone_pass(r)}
+    assert lone == {"Sanchez-Gomez_2024", "van_der_Valk_2021"}
+    assert c.best("van_der_Valk_2021") == (CAUTIOUS, ["claude-sonnet-5-5"])
+    assert "provisional: only one model reached it" in (tmp_path / "compare.html").read_text(encoding="utf-8")
     # the cautious filter's rule: Sonnet kept 9 includes Haiku's confident excludes dropped, 1 the other way
     cautious = {(r.model_a, r.model_b): (r.only_a, r.only_b) for r in c.cautious_pairs}
     assert cautious[("claude-haiku-5-5", "claude-sonnet-5-5")] == (1, 9)

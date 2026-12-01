@@ -46,12 +46,13 @@ td.best { font-weight: 650; }
 <h2>In short</h2>
 <p>For each review: the most trusting way of working any model's evidence supports, and the cheapest model that got there.
   The same rules as the per-run reports apply, so "provisional" and "not yet shown" mean what they mean there. Picking the
-  best of three models favours a lucky result, so read a verdict only one model reached as weaker (see Limitations).</p>
+  best of several models favours a lucky result, so a way of working only one model reached is also marked provisional
+  here: repeat it on new records before relying on it (see Limitations).</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Review</th><th>Best verdict reached</th><th>Cheapest model that reached it</th><th>Also reached by</th></tr></thead>
   <tbody>
   {% for r in c.reviews %}{% set best, who = c.best(r) %}
-    <tr><td>{{ r }}</td><td>{{ mode_labels[best] }}</td><td>{{ who[0]|model }}</td>
+    <tr><td>{{ r }}</td><td>{{ mode_labels[best] }}{% if c.lone_pass(r) %} <span class="pill">provisional: only one model reached it</span>{% endif %}</td><td>{{ who[0]|model }}</td>
       <td>{% for m in who[1:] %}{{ m|model }}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
   {% endfor %}
   </tbody>

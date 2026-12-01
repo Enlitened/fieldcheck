@@ -369,7 +369,8 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument(
         "--second-screener-recall",
         type=_fraction,
-        help="recall Claude must reach to be a second screener (default 80%%, or the recall target "
+        help="recall Claude must reach to be a second screener (default 87%%, one human screener's recall in "
+        "Gartlehner et al. 2020, or the recall target "
         "if that is lower)",
     )
     rep.add_argument(
