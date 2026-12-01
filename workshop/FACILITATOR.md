@@ -25,7 +25,7 @@ Timings add to 90 minutes. Each section lists the point to land, what to do and 
 4. **The low end.** With 40 includes, 92% could really be 80%. fieldcheck judges on the low end of the 95% confidence interval, not the headline. To show 95% recall you need at least 73 includes with none missed.
 5. **Ways of working.** Sole screener (Claude decides, a person checks its unsure records), cautious filter (Claude drops only its most confident excludes), second screener (Claude replaces the second of two people). Each has a bar to clear.
 
-Draw the verdict chart on a whiteboard: a line at 80% and one at 95%, a dot with a bar either side. Ask: "If the dot is above the line but the bar crosses it, what do we know?"
+Draw the verdict chart on a whiteboard: a line at 87% and one at 95%, a dot with a bar either side. Ask: "If the dot is above the line but the bar crosses it, what do we know?"
 
 **Watch for:** "92% is an A". Ask what the 8% were and whether they matter.
 
@@ -35,16 +35,16 @@ Hand out [Exercise 1](exercises/1-read-a-verdict.md). 12 minutes in groups, 8 mi
 
 **Answers (van_der_Valk_2021, Haiku):**
 
-1. Second screener, **provisional**: the dataset has no second person's labels, so whether Claude catches the studies a person misses wasn't measured.
+1. **Not yet shown.** The closest way of working is second screener. It isn't provisional: it is a test split with 112 includes.
 2. 103 of 112 includes kept (92%), 95% CI 85 to 96%. The low end is 85%.
-3. It clears the 80% second-screener bar. It misses the 95% target needed to drop records unread. The cautious filter (105 of 112, 94%, low end 88%) misses it too.
-4. "Claude could be tried as a second screener alongside one person. It hasn't shown it can be trusted to drop records unread."
+3. The verdict is judged on the low end. 92% clears the 87% bar (one human screener's recall in a published trial), but the low end, 85%, doesn't: the true figure could be below what one person manages. The report estimates a test set of about 320 includes would settle it. The cautious filter (105 of 112, 94%, low end 88%) misses the 95% target too.
+4. "Claude looks about as good as a second human screener here, but this test is too small to show it, and it hasn't shown it can drop records unread."
 5. With nobody checking unsure records it would still keep 102 of 112. Claude marked very few includes unsure here, so the person's check adds little.
 
 **Answers (Filges_2018, Haiku):**
 
-6. The headline (84%, 32 of 38) is above 80%, but with only 38 includes the low end is 70%. The verdict is judged on the low end.
-7. About 672 includes. That is far more than one review gives (this test split has 38). A team would need several reviews' worth of labelled records, or to accept that the question stays open.
+6. With only 38 includes the intervals are wide. The cautious filter's runs from 82.7% to 98.5%, so the true figure could still reach 95%. "Not suitable" needs even the high end to miss every bar; a small sample shouldn't fail Claude any more than it should pass it.
+7. At 94.7%, more records would most likely show the cautious filter falls short of 95%, and the second screener's 84% is below 87% too. Keep screening by hand. If the team wants to test again, it needs a few hundred labelled includes, which is several reviews' worth.
 8. Without the unsure check, Filges falls to 20 of 38 (53%), but van_der_Valk only to 102 of 112. On Filges Claude leaned on "unsure", so a person reading its unsure records is doing much of the work. That is a cost (Exercise 3) and a reason the "sole screener" label can mislead.
 
 **Watch for:** groups treating "not yet shown" as "failed". It means the test was too small to tell.

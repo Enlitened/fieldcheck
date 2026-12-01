@@ -21,16 +21,16 @@ The record titles and Claude's reasons are left out of these copies, because the
 
 Start with **van_der_Valk_2021** (hair cortisol and obesity).
 
-1. What is the verdict? Is it marked provisional, and why?
+1. What is the verdict? Which way of working came closest?
 2. Find the line "Claude's includes and unsures kept ... of your team's includes". What is the headline figure, and what is the low end of its interval?
-3. Which bar did that low end clear? Which bar did it miss?
-4. In one sentence a program lead would understand: what could this team do with Claude, and what couldn't it?
+3. The headline figure clears the second-screener bar. Why isn't that enough?
+4. In one sentence a program lead would understand: what does this test tell the team, and what doesn't it?
 5. Find the row "If nobody checked the records Claude marks unsure". How much does the person's check matter here?
 
 Now **Filges_2018** (class size and achievement).
 
-6. Its headline recall is 84%, above the 80% second-screener bar. Why is the verdict "not yet shown" rather than "second screener"?
-7. The report says how many includes a test would need. Is that realistic for a team like this?
+6. Every headline figure misses its bar: 84% against 87% for a second screener, and 94.7% against 95% for the cautious filter. Why is the verdict "not yet shown" rather than "not suitable"?
+7. The report says what more records would most likely show. What would you advise this team to do next?
 8. Compare the "unsure not checked" figures in the two reports. What does that tell you about how Claude behaves on each review?
 
 ## Bring back to the room

@@ -174,19 +174,20 @@ td.best { font-weight: 650; }
 <h2>In short</h2>
 <p>For each review: the most trusting way of working any model's evidence supports, and the cheapest model that got there.
   The same rules as the per-run reports apply, so "provisional" and "not yet shown" mean what they mean there. Picking the
-  best of three models favours a lucky result, so read a verdict only one model reached as weaker (see Limitations).</p>
+  best of several models favours a lucky result, so a way of working only one model reached is also marked provisional
+  here: repeat it on new records before relying on it (see Limitations).</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Review</th><th>Best verdict reached</th><th>Cheapest model that reached it</th><th>Also reached by</th></tr></thead>
   <tbody>
     <tr><td>Butink_2023</td><td>Not yet shown</td><td>Claude Haiku 5.5</td>
-      <td>Claude Sonnet 5.5</td></tr>
+      <td>Claude Sonnet 5.5, Claude Opus 5.5</td></tr>
     <tr><td>Filges_2018</td><td>Not yet shown</td><td>Claude Haiku 5.5</td>
       <td>Claude Sonnet 5.5, Claude Opus 5.5</td></tr>
     <tr><td>Mejean_2024</td><td>Not yet shown</td><td>Claude Haiku 5.5</td>
       <td>Claude Sonnet 5.5</td></tr>
-    <tr><td>Sanchez-Gomez_2024</td><td>Second screener</td><td>Claude Haiku 5.5</td>
-      <td>Claude Sonnet 5.5, Claude Opus 5.5</td></tr>
-    <tr><td>van_der_Valk_2021</td><td>Cautious filter</td><td>Claude Sonnet 5.5</td>
+    <tr><td>Sanchez-Gomez_2024</td><td>Second screener <span class="pill">provisional: only one model reached it</span></td><td>Claude Sonnet 5.5</td>
+      <td><span class="muted">none</span></td></tr>
+    <tr><td>van_der_Valk_2021</td><td>Cautious filter <span class="pill">provisional: only one model reached it</span></td><td>Claude Sonnet 5.5</td>
       <td><span class="muted">none</span></td></tr>
   </tbody>
 </table></div>
@@ -254,7 +255,7 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
       <td class="num">95%</td>
       <td class="num">40%</td>
       <td class="num">$3.44</td>
-      <td>Not suitable</td></tr>
+      <td>Not yet shown</td></tr>
   </tbody>
 </table></div>
 <h3>Filges_2018</h3>
@@ -331,7 +332,7 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
       <td class="num">68%</td>
       <td class="num">26%</td>
       <td class="num">$0.09</td>
-      <td>Second screener <span class="pill">provisional</span></td></tr>
+      <td>Not yet shown</td></tr>
     <tr><td>Claude Sonnet 5.5</td><td class="num">110</td>
       <td class="num">94.5% (95% CI 88.6–97.5%)</td>
       <td class="num">80% (95% CI 72–86%)</td>
@@ -347,7 +348,7 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
       <td class="num">79%</td>
       <td class="num">31%</td>
       <td class="num">$3.11</td>
-      <td>Second screener <span class="pill">provisional</span></td></tr>
+      <td>Not yet shown</td></tr>
   </tbody>
 </table></div>
 <h3>van_der_Valk_2021</h3>
@@ -362,7 +363,7 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
       <td class="num">92%</td>
       <td class="num">31%</td>
       <td class="num">$0.09</td>
-      <td>Second screener <span class="pill">provisional</span></td></tr>
+      <td>Not yet shown</td></tr>
     <tr><td>Claude Sonnet 5.5</td><td class="num">112</td>
       <td class="num">92% (95% CI 85–96%)</td>
       <td class="num">89% (95% CI 82–94%)</td>
@@ -378,7 +379,7 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
       <td class="num">94%</td>
       <td class="num">45%</td>
       <td class="num">$3.02</td>
-      <td>Second screener <span class="pill">provisional</span></td></tr>
+      <td>Not yet shown</td></tr>
   </tbody>
 </table></div>
 <p class="small">The verdict follows the same rules as each run's own report: a way of working is named only when the low end of
@@ -711,7 +712,7 @@ Claude Haiku 5.5 broke that rule on 17 of its 3,063 excludes; Claude Sonnet 5.5 
   <li><strong>Costs are estimates</strong> from token counts and list prices (<a href="https://platform.claude.com/docs/en/about-claude/pricing">https://platform.claude.com/docs/en/about-claude/pricing</a>), at Message Batches' half price.</li>
 </ul>
 
-<footer>Made by fieldcheck 0.1.0 on 2026-12-01T21:14:37+11:00 from 15 main runs and stability reruns for 3 models.</footer>
+<footer>Made by fieldcheck 0.1.0 on 2026-12-01T21:32:08+11:00 from 15 main runs and stability reruns for 3 models.</footer>
 </main>
 </body>
 </html>

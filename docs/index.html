@@ -74,8 +74,8 @@ li { margin: 4px 0; }
 </div>
 
 <figure>
-  <a href="example-report.html"><img src="verdict.png" alt="The verdict card for the van_der_Valk_2021 test split: second screener, provisional. Forwarding every record Claude didn't exclude kept 103 of 112 of the team's includes (92%; 95% CI 85–96%), clearing the 80% second-screener bar but not the 95% needed to drop records unread."></a>
-  <figcaption>The verdict from the example report. It clears the bar for a second screener, but not the 95% needed to let Claude drop records unread.</figcaption>
+  <a href="example-report.html"><img src="verdict.png" alt="The verdict card for the van_der_Valk_2021 test split: not yet shown. Forwarding every record Claude didn't exclude kept 103 of 112 of the team's includes (92%; 95% CI 85 to 96%). That clears the 87% second-screener bar on the headline figure, but not at the low end of the interval, so 112 includes are too few to show it."></a>
+  <figcaption>The verdict from the example report. Claude's headline figure clears the bar for a second screener, but 112 includes are too few to show it.</figcaption>
 </figure>
 
 <h2>Results so far</h2>
@@ -96,7 +96,7 @@ li { margin: 4px 0; }
 </div>
 <ul>
   <li>With unsure records checked, Haiku and Sonnet showed no clear difference in includes kept (McNemar p = 0.31), and Haiku cost a fifteenth as much. Sonnet made fewer fully confident misses. Opus kept fewer.</li>
-  <li>Claude cleared the bar for a second screener on two reviews, provisionally, against a lenient 80% placeholder. Dropping records unread passed once, at the edge of its interval, so it isn't yet shown.</li>
+  <li>Against an 87% bar for a second screener (one human screener's recall in a published trial), one model on one review cleared it, provisionally. Dropping records unread passed once, at the edge of its interval, so it isn't yet shown. Most results are "not yet shown": the test sets were too small to tell either way.</li>
   <li>The whole evaluation cost about $21 in API calls.</li>
 </ul>
 <p class="small">Details, caveats and what's still to test: <a href="https://github.com/Enlitened/fieldcheck#results-so-far">the README</a>.</p>

@@ -22,7 +22,7 @@ Anyone who has read fieldcheck's [README](../README.md) can run it. No one needs
 |---|---|---|---|
 | 0:00 | 10 min | **Welcome and the question.** "Is it good enough for *our* work?" Why vendor claims don't answer it. | [Facilitator notes §1](FACILITATOR.md#1-welcome-and-the-question-10-min) |
 | 0:10 | 15 min | **How a fair test works.** Labelled records, dev and test splits, recall, the low end of an interval and the three ways of working. | [§2](FACILITATOR.md#2-how-a-fair-test-works-15-min), [handout](HANDOUT.md) |
-| 0:25 | 20 min | **Exercise 1: read a verdict.** Two real reports: one promising, one not yet shown. | [Exercise 1](exercises/1-read-a-verdict.md) |
+| 0:25 | 20 min | **Exercise 1: read a verdict.** Two real reports, both not yet shown, for different reasons. | [Exercise 1](exercises/1-read-a-verdict.md) |
 | 0:45 | 20 min | **Exercise 2: find a failure pattern.** Sort 135 coded misses and see where they cluster. | [Exercise 2](exercises/2-find-a-failure-pattern.md) |
 | 1:05 | 15 min | **Exercise 3: judge a cost.** Three models, one budget and the cost no invoice shows. | [Exercise 3](exercises/3-judge-a-cost.md) |
 | 1:20 | 10 min | **Deciding, and your next step.** The decision guide, the governance template and one action per team. | [§6](FACILITATOR.md#6-deciding-and-your-next-step-10-min), [DECIDING.md](../docs/DECIDING.md), [GOVERNANCE.md](../docs/GOVERNANCE.md) |
