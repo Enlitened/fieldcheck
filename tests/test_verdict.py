@@ -359,6 +359,7 @@ class TestDecide:
         assert v.mode == SECOND and not v.provisional
         assert "wasn't measured" not in v.one_line and "what it adds" in v.one_line
         note = next(n for n in v.notes if "second rater alone kept" in n)
+        assert note.startswith("On the records that also have your second rater's label")
         assert "85 of 100" in note and "97 of 100" in note and "not on these figures" in note
 
     def test_a_thin_baseline_keeps_the_second_screener_provisional(self):
@@ -376,6 +377,17 @@ class TestDecide:
         assert "ruled out only 25% of the records your team excluded, under the 50% needed" in v.headline
         # 104 of 110 is 94.5%: never "95%" in a sentence that also names the 95% target
         assert "(94.5%; 95% CI 88.6–97.5%); even the low end, 88.6%," in v.headline
+
+    def test_screen_out_just_under_the_rule_is_not_rounded_up(self):
+        # cautious filter keeps 109 of 110 but rules out 497 of 1,000 excludes: never "50%, under the 50%"
+        v = decide(evidence(sole=(104, 700), cautious=(109, 497), total=1110, positives=110))
+        assert v.mode == SECOND and "ruled out only 49.7% of the records your team excluded" in v.headline
+
+    def test_a_baseline_without_includes_gives_no_figures(self):
+        empty = Baseline(rater2=proportion(0, 0), union=proportion(0, 0))
+        v = decide(evidence(sole=(95, 800), cautious=(95, 600), baseline=empty))
+        assert not any("second rater alone kept" in n for n in v.notes)
+        assert any("Only 0 of the records" in p for p in v.provisional)
 
     def test_second_screener_headline_when_no_recall_reached_the_target(self):
         v = decide(evidence(sole=(92, 800), cautious=(94, 600)))

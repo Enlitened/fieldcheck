@@ -121,6 +121,12 @@ class TestCautiousAndDifference:
         assert (lo, hi) == (pytest.approx(6 / 372 - half), pytest.approx(6 / 372 + half))
         assert round(lo * 100, 1) == -1.0 and round(hi * 100, 1) == 4.2
 
+    def test_difference_is_printed_in_points(self):
+        from fieldcheck.comparison import _points
+
+        r = Paired("a", "b", records=372, both=320, only_a=9, only_b=15, neither=28)
+        assert _points(r.difference()) == "+1.6 points (95% CI −1.0 to +4.2)"
+
     def test_difference_with_no_records(self):
         assert all(math.isnan(x) for x in Paired("a", "b", 0, 0, 0, 0, 0).difference())
 

@@ -455,12 +455,13 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
             "Claude could be tried as the second of two screeners, with a record going forward unless both "
             "exclude it. Your second rater's labels show what it adds to one person."
         )
-        notes.append(
-            f"With your second rater's labels on these records, your second rater alone kept "
-            f"{kept_text(b.rater2)}. With Claude as a second screener beside them, {kept_text(b.union)} "
-            "were kept. The verdict rests on Claude's own recall against the bar, not on these figures, so "
-            "read them before deciding."
-        )
+        if b.union.total:
+            notes.append(
+                f"On the records that also have your second rater's label, your second rater alone kept "
+                f"{kept_text(b.rater2)}. With Claude as a second screener beside them, {kept_text(b.union)} "
+                "were kept. The verdict rests on Claude's own recall against the bar, not on these figures, "
+                "so read them before deciding."
+            )
         if b.union.total < policy.min_positives:
             provisional.append(
                 f"Only {b.union.total} of the records with a second person's label were ones your team "
@@ -574,10 +575,11 @@ def _unread_not_shown(ev: Evidence, policy: Policy) -> str:
     o = ev.option(recall_ok[0])
     role = "sole screener" if o.way == SOLE else "cautious filter"
     low, _ = pct_against(o.recall.low, policy.recall_target)
+    out, need = pct_against(o.screen_out, policy.min_screen_out)  # never "50%, under the 50% needed"
     return (
         f"Dropping records unread was not shown. As a {role}, Claude kept enough includes (low end "
-        f"{low}, against your {target} target), but it ruled out only {pct(o.screen_out)} of the records "
-        f"your team excluded, under the {pct_bar(policy.min_screen_out)} needed to save much reading."
+        f"{low}, against your {target} target), but it ruled out only {out} of the records your team "
+        f"excluded, under the {need} needed to save much reading."
     )
 
 

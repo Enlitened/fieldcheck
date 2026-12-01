@@ -169,6 +169,9 @@ class TestReport:
     def test_human_baseline(self, tmp_path):
         path, data = report.write_report(make_run(tmp_path, perfect, rater2=True))
         assert data.baseline is not None and data.baseline.n == len(data.preds)
+        # the verdict gets the same second-rater figures the report shows
+        assert data.evidence.baseline.rater2 == data.baseline.rater2_recall
+        assert data.evidence.baseline.union == data.baseline.union_recall
         html = path.read_text(encoding="utf-8")
         assert "Your second rater agreed with your main label" in html
         assert "Your second rater and Claude together" in html

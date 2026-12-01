@@ -13,7 +13,7 @@ A one-page guide for a small team that has run fieldcheck, or is about to. It ta
 | **Not suitable** | Keep screening as you do now. | That Claude can never do this task. It didn't on these records, with this prompt and model. |
 | **Can't judge** | Fix the run first. Over 5% of records, or of your includes, got no answer (refused, cut off or unreadable). | Anything about Claude's accuracy. The answers that are missing could change the result. |
 
-**Provisional** means one of these: the result is from a dev split, the run was a sample, there were fewer than 30 includes, or it is a second screener without second-rater labels. Treat a provisional verdict as a reason to test further, not to change how you work.
+**Provisional** means one of these: the result is from a dev split, the run was a sample, there were fewer than 30 includes, or it is a second screener without second-rater labels (or with fewer than 30 includes among the records that have them). Treat a provisional verdict as a reason to test further, not to change how you work.
 
 ## 2. Check these before you rely on it
 

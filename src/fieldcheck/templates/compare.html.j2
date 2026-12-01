@@ -109,7 +109,7 @@ td.best { font-weight: 650; }
 </table></div>
 {% endfor %}
 <p class="small">The verdict follows the same rules as each run's own report: a way of working is named only when the low end of
-  recall's 95% interval clears its bar. "Provisional" here means fewer than 30 includes or no second human's labels.</p>
+  recall's 95% interval clears its bar. "Provisional" here means fewer than 30 includes, or a second screener without enough second-rater labels to check it.</p>
 
 <h2>Same records, two models</h2>
 <p>Each pair of models scored the same includes. Only the includes one model kept and the other dropped say which is better.
@@ -232,7 +232,7 @@ td.best { font-weight: 650; }
   confidence alone don't count as flips, but they can still change what the cautious filter drops, so that is shown too.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Model</th><th>Records</th><th>Any change of answer</th><th>Changed whether it is kept</th>
-    <th>Includes whose "kept" changed</th><th>Changed whether the cautious filter drops it</th><th>Includes: same</th>
+    <th>Includes whose "kept" changed</th><th>Changed whether the cautious filter drops it</th><th>Includes whose cautious-filter outcome changed</th>
     <th>Flips: unsure or not fully confident</th><th>Flips: confidence 5</th></tr></thead>
   <tbody>
   {% for m, (s, covered) in c.stability.items() %}{% set low, sure = clustering[m] %}
