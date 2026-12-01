@@ -34,7 +34,7 @@ from fieldcheck.metrics import (
     workload_reduction,
     wss_at_recall,
 )
-from fieldcheck.verdict import CAUTIOUS, SECOND, SOLE, Evidence, Option
+from fieldcheck.verdict import CAUTIOUS, SECOND, SOLE, Baseline, Evidence, Option
 
 CAUTIOUS_CONFIDENCE = 5  # the cautious filter drops only excludes at this confidence or above
 
@@ -165,7 +165,7 @@ def evidence(
     test_positives: int | None = None,
     limited: bool = False,
     dev_overlap: int = 0,
-    has_baseline: bool = False,
+    baseline: Baseline | None = None,
     test_reused: int = 0,
 ) -> Evidence:
     truth = [p.label for p in preds]
@@ -180,7 +180,7 @@ def evidence(
         test_positives=test_positives,
         limited=limited,
         dev_overlap=dev_overlap,
-        has_baseline=has_baseline,
+        baseline=baseline,
         test_reused=test_reused,
     )
 

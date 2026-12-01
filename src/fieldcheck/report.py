@@ -56,6 +56,7 @@ from fieldcheck.verdict import (
     MODE_DESCRIPTIONS,
     MODE_LABELS,
     SOLE,
+    Baseline,
     Evidence,
     Policy,
     Verdict,
@@ -421,7 +422,7 @@ def build(
         test_positives=test_positives,
         limited=cfg.limit is not None,
         dev_overlap=meta.get("dev_overlap", 0),
-        has_baseline=baseline is not None,
+        baseline=Baseline(baseline.rater2_recall, baseline.union_recall) if baseline else None,
         test_reused=meta.get("test_reused", 0),
     )
     no_answer = [p for p in preds if not p.answered]

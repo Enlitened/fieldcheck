@@ -8,8 +8,10 @@ tested on its own. Each way of working is judged on two things together:
   the *low end* of the two-sided 95% Wilson interval clears its bar (in effect 97.5%
   one-sided confidence), not the headline figure.
 - **screening out**: the share of your team's *excludes* that Claude rules out. A way
-  of working that keeps most irrelevant records saves little reading and sends them
-  on to full text, so it must rule out at least ``Policy.min_screen_out`` of them.
+  of working that keeps most irrelevant records saves little: a sole screener sends
+  them on to full text, and a cautious filter leaves them for a person to read. So it
+  must rule out at least ``Policy.min_screen_out`` of them. The 50% default is a
+  judgement call, not a published standard.
 
 The ways of working, from most to least trust placed in Claude:
 
@@ -20,7 +22,9 @@ The ways of working, from most to least trust placed in Claude:
   code, not tuned on the records being scored.
 - second screener: Claude and one person both screen every record. A record goes
   forward if either says include (Claude's unsure records go forward too). Nothing is
-  dropped on Claude's word alone.
+  dropped on Claude's word alone. The verdict judges Claude's own recall against a bar
+  for one human screener. What Claude adds to a person is measured only when the data
+  has a second person's labels, and is then reported beside the verdict.
 
 If none clears its bar but one does on the headline figure, the verdict is "not yet
 shown" (usually too few includes), otherwise "not suitable". Too many unanswered
@@ -103,12 +107,13 @@ def pct_against(x: float, bar: float) -> tuple[str, str]:
     return pct(x, 2), pct(bar, 2)
 
 
-def _digits_near(e: Estimate, bar: float | None) -> int:
-    """One decimal when the value or its low end is within a point of the bar, so a
-    rounded "95%" never sits beside "below the 95% needed"."""
-    if bar is None or e.total == 0:
+def _digits_near(e: Estimate, *bars: float | None) -> int:
+    """One decimal when the value or its low end is within a point of any of the bars,
+    so a rounded "95%" never sits beside "below the 95% needed"."""
+    if e.total == 0:
         return 0
-    return 1 if abs(e.low - bar) < 0.01 or abs(e.value - bar) < 0.01 else 0
+    near = any(abs(e.low - b) < 0.01 or abs(e.value - b) < 0.01 for b in bars if b is not None)
+    return 1 if near else 0
 
 
 def estimate_text(e: Estimate, digits: int = 0) -> str:
@@ -119,9 +124,10 @@ def estimate_text(e: Estimate, digits: int = 0) -> str:
     return f"{pct(e.value, digits)} (95% CI {low}–{pct(e.high, digits)})"
 
 
-def kept_text(e: Estimate, bar: float | None = None) -> str:
-    """``"12 of 16 of your team's includes (75%; 95% CI 51–90%)"``; "all 16" when none was lost."""
-    d = _digits_near(e, bar)
+def kept_text(e: Estimate, *bars: float | None) -> str:
+    """``"12 of 16 of your team's includes (75%; 95% CI 51–90%)"``; "all 16" when none was lost.
+    With ``bars``, a decimal is added when a figure is within a point of one of them."""
+    d = _digits_near(e, *bars)
     count = f"all {e.total}" if e.successes == e.total else f"{e.successes} of {e.total}"
     low = pct(e.low, d).removesuffix("%")
     return f"{count} of your team's includes ({pct(e.value, d)}; 95% CI {low}–{pct(e.high, d)})"
@@ -249,6 +255,18 @@ class Option:
 
 
 @dataclass(frozen=True)
+class Baseline:
+    """What a second person's labels show, on the scored records that have them.
+
+    ``rater2``: the main label's includes your second rater kept. ``union``: those kept
+    by the second rater or Claude, which is what Claude as a second screener gives you.
+    """
+
+    rater2: Estimate
+    union: Estimate
+
+
+@dataclass(frozen=True)
 class Evidence:
     options: tuple[Option, ...]  # one per entry in WAYS, in that order
     recall_alone: Estimate  # Claude's include/exclude only, unsure and unanswered dropped
@@ -259,8 +277,12 @@ class Evidence:
     test_positives: int | None = None  # includes in this file's test split, when known
     limited: bool = False  # the run scored a sample (``limit``), not the whole split
     dev_overlap: int = 0  # test records an earlier dev run already used
-    has_baseline: bool = False  # second-rater labels exist for the scored records
+    baseline: Baseline | None = None  # from second-rater labels, when the scored records have them
     test_reused: int = 0  # test records an earlier test run already scored
+
+    @property
+    def has_baseline(self) -> bool:
+        return self.baseline is not None
 
     def option(self, way: str) -> Option:
         return next(o for o in self.options if o.way == way)
@@ -420,11 +442,30 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
         mode = NOT_SUITABLE
         headline = _failed_headline(ev, policy)
 
-    if mode == SECOND and not ev.has_baseline:
+    one_line = ONE_LINE[mode]
+    notes = []
+    if mode == SECOND and ev.baseline is None:
         provisional.append(
             "A second screener only helps if Claude misses different studies from your human screener. "
             "This data has no second person's labels, so that wasn't checked."
         )
+    elif mode == SECOND:
+        b = ev.baseline
+        one_line = (
+            "Claude could be tried as the second of two screeners, with a record going forward unless both "
+            "exclude it. Your second rater's labels show what it adds to one person."
+        )
+        notes.append(
+            f"With your second rater's labels on these records, your second rater alone kept "
+            f"{kept_text(b.rater2)}. With Claude as a second screener beside them, {kept_text(b.union)} "
+            "were kept. The verdict rests on Claude's own recall against the bar, not on these figures, so "
+            "read them before deciding."
+        )
+        if b.union.total < policy.min_positives:
+            provisional.append(
+                f"Only {b.union.total} of the records with a second person's label were ones your team "
+                "included. That is too few to tell whether Claude catches the studies a person misses."
+            )
     cautious_named = mode == CAUTIOUS or (mode == NOT_YET and promising[0] == CAUTIOUS)
     if ev.split != "test" and cautious_named:
         provisional.append(
@@ -433,7 +474,6 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
             "is not independent evidence. The confidence table below shows how often each level was wrong."
         )
 
-    notes = []
     sole = ev.option(SOLE)
     if ev.recall_alone.total and ev.recall_alone.successes != sole.recall.successes:
         notes.append(
@@ -445,7 +485,7 @@ def decide(ev: Evidence, policy: Policy | None = None) -> Verdict:
             f"{ev.unanswered_positives} of the includes counted as kept got no answer from Claude: they are "
             "counted as kept only because a person would read them."
         )
-    return Verdict(mode, headline, ONE_LINE[mode], checks, tuple(notes), tuple(provisional))
+    return Verdict(mode, headline, one_line, checks, tuple(notes), tuple(provisional))
 
 
 Z_80 = 0.8416212335729143  # one-sided 80% power
@@ -493,7 +533,9 @@ def _settle(ev: Evidence, policy: Policy, way: str) -> str:
 def _passed_headline(ev: Evidence, policy: Policy, way: str) -> str:
     o = ev.option(way)
     low, bar = pct_against(o.recall.low, policy.bar(way))
-    kept = kept_text(o.recall, policy.bar(way))
+    if _digits_near(o.recall, policy.bar(way), policy.recall_target) and "." not in low:
+        low = pct(o.recall.low, 1)  # match the decimals in the interval beside it
+    kept = kept_text(o.recall, policy.bar(way), policy.recall_target)
     if way == SOLE:
         head = (
             "Suitable as the sole screener. Claude's decisions stand, and a person reads only the "
@@ -514,13 +556,29 @@ def _passed_headline(ev: Evidence, policy: Policy, way: str) -> str:
             "Suitable to try as a second screener alongside one person, with a record going forward unless "
             "both exclude it"
         )
-        tail = (
-            "Dropping records unread was not shown: no way of doing that reached your "
-            f"{pct_bar(policy.recall_target)} target at the low end of its interval."
-        )
+        tail = _unread_not_shown(ev, policy)
     target = "your target" if way != SECOND else "the second-screener bar"
     who = "Claude's includes and unsures" if way == SECOND else "Claude's decisions"
     return f"{head}. {who} kept {kept}; even the low end, {low}, meets {target} of {bar}. {tail}"
+
+
+def _unread_not_shown(ev: Evidence, policy: Policy) -> str:
+    """Why neither way of dropping records unread passed, naming the bar each one missed."""
+    target = pct_bar(policy.recall_target)
+    recall_ok = [w for w in (SOLE, CAUTIOUS) if _at_least(ev.option(w).recall.low, policy.recall_target)]
+    if not recall_ok:
+        return (
+            "Dropping records unread was not shown: no way of doing that reached your "
+            f"{target} target at the low end of its interval."
+        )
+    o = ev.option(recall_ok[0])
+    role = "sole screener" if o.way == SOLE else "cautious filter"
+    low, _ = pct_against(o.recall.low, policy.recall_target)
+    return (
+        f"Dropping records unread was not shown. As a {role}, Claude kept enough includes (low end "
+        f"{low}, against your {target} target), but it ruled out only {pct(o.screen_out)} of the records "
+        f"your team excluded, under the {pct_bar(policy.min_screen_out)} needed to save much reading."
+    )
 
 
 def _promising_headline(ev: Evidence, policy: Policy, way: str) -> str:

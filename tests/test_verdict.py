@@ -12,6 +12,7 @@ from fieldcheck.verdict import (
     SECOND,
     SOLE,
     WAYS,
+    Baseline,
     Evidence,
     Option,
     Policy,
@@ -54,7 +55,7 @@ def evidence(
     test_positives=None,
     limited=False,
     dev_overlap=0,
-    has_baseline=False,
+    baseline=None,
     test_reused=0,
 ):
     """``sole`` and ``cautious`` are (includes kept, team excludes ruled out). Second mirrors sole."""
@@ -72,10 +73,12 @@ def evidence(
         test_positives=test_positives,
         limited=limited,
         dev_overlap=dev_overlap,
-        has_baseline=has_baseline,
+        baseline=baseline,
         test_reused=test_reused,
     )
 
+
+BASELINE = Baseline(rater2=proportion(85, 100), union=proportion(97, 100))
 
 # The Filges_2018 dev run: 277 records, 16 includes, 261 excludes. Claude excluded 259
 # records (4 of them includes, so 255 of the team's excludes); 237 of those at confidence
@@ -121,7 +124,7 @@ class TestFormatting:
 
     def test_kept_text_near_the_bar_adds_a_decimal(self):
         # 100 of 101: low end 94.6%, which would round to "95" beside "below the 95% needed"
-        assert "(99.0%; 95% CI 94.6–99.8%)" in kept_text(proportion(100, 101), bar=0.95)
+        assert "(99.0%; 95% CI 94.6–99.8%)" in kept_text(proportion(100, 101), 0.95)
 
 
 class TestSampleSize:
@@ -336,7 +339,7 @@ class TestDecide:
 
     def test_value_just_under_the_bar_gets_a_decimal(self):
         # 36 of 38 is 94.7%: "95%" must never sit beside a fail against a 95% bar
-        assert "(94.7%; 95% CI 82.7–98.5%)" in kept_text(proportion(36, 38), bar=0.95)
+        assert "(94.7%; 95% CI 82.7–98.5%)" in kept_text(proportion(36, 38), 0.95)
 
     def test_no_excludes_cannot_be_judged(self):
         ev = Evidence(
@@ -352,11 +355,35 @@ class TestDecide:
     def test_second_screener_caveat_depends_on_a_baseline(self):
         ok = dict(sole=(95, 800), cautious=(95, 600))
         assert any("misses different studies" in p for p in decide(evidence(**ok)).provisional)
-        assert not decide(evidence(**ok, has_baseline=True)).provisional
+        v = decide(evidence(**ok, baseline=BASELINE))
+        assert v.mode == SECOND and not v.provisional
+        assert "wasn't measured" not in v.one_line and "what it adds" in v.one_line
+        note = next(n for n in v.notes if "second rater alone kept" in n)
+        assert "85 of 100" in note and "97 of 100" in note and "not on these figures" in note
+
+    def test_a_thin_baseline_keeps_the_second_screener_provisional(self):
+        # one dual-labelled include must not lift the caveat
+        thin = Baseline(rater2=proportion(1, 1), union=proportion(1, 1))
+        v = decide(evidence(sole=(95, 800), cautious=(95, 600), baseline=thin))
+        assert v.mode == SECOND and any("Only 1 of the records" in p for p in v.provisional)
+
+    def test_second_screener_headline_names_the_bar_unread_dropping_missed(self):
+        # 110 includes: the cautious filter keeps 109 (low end 95.03%) but rules out only 28% of excludes
+        v = decide(evidence(sole=(104, 700), cautious=(109, 252), total=1110, positives=110))
+        assert v.mode == SECOND
+        assert "no way of doing that reached" not in v.headline
+        assert "As a cautious filter, Claude kept enough includes (low end 95.03%" in v.headline
+        assert "ruled out only 25% of the records your team excluded, under the 50% needed" in v.headline
+        # 104 of 110 is 94.5%: never "95%" in a sentence that also names the 95% target
+        assert "(94.5%; 95% CI 88.6–97.5%); even the low end, 88.6%," in v.headline
+
+    def test_second_screener_headline_when_no_recall_reached_the_target(self):
+        v = decide(evidence(sole=(92, 800), cautious=(94, 600)))
+        assert v.mode == SECOND and "no way of doing that reached your 95% target" in v.headline
 
     def test_cautious_note_only_when_the_cautious_filter_is_named(self):
         # passes as a second screener while the cautious filter is merely promising, on dev
-        v = decide(evidence(sole=(90, 800), cautious=(97, 600), split="dev", has_baseline=True))
+        v = decide(evidence(sole=(90, 800), cautious=(97, 600), split="dev", baseline=BASELINE))
         assert v.mode == SECOND and not any("independent evidence" in p for p in v.provisional)
 
     def test_rescored_test_split_is_provisional(self):
