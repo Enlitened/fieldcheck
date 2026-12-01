@@ -475,3 +475,28 @@ def test_stability_runs_rescore_a_fixed_tenth_of_each_label(case):
 def test_purpose_is_checked(case):
     with pytest.raises(ValueError, match="purpose"):
         make_cfg(case, purpose="vibes")
+
+
+def test_offline_estimate_errs_high_on_every_case_study_run():
+    """The offline guess must not undercount: compare it with what each committed test run used."""
+    import json
+    from pathlib import Path
+
+    data = Path(__file__).parent.parent / "data" / "cases"
+    examples = sorted((Path(__file__).parent.parent / "examples").glob("*-test-v2"))
+    checked = 0
+    for ex in examples:
+        meta = json.loads((ex / "config.json").read_text(encoding="utf-8"))
+        cfg = runner.resolve_paths(runner.config_from_meta(meta), ex)
+        if not cfg.items.exists():
+            continue  # the records' text isn't in the repo; `fieldcheck data synergy` downloads it
+        usage = json.loads((ex / "summary.json").read_text(encoding="utf-8"))["usage"]
+        est = runner.estimate_cost_offline(runner.prepare(cfg))
+        n = est.n_items
+        assert est.record_tokens >= usage["input_tokens"], ex.name
+        assert est.prefix_tokens >= usage["cache_read_input_tokens"] / (n - 1), ex.name
+        checked += 1
+    if not checked:
+        import pytest
+
+        pytest.skip(f"case-study records not downloaded to {data}")

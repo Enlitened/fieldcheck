@@ -4,7 +4,7 @@ A template to hand to your ethics committee, IT or privacy office, or procuremen
 
 > **This is not legal advice.** It sets out facts you can check, with links, and the questions your own office should answer. Statements about Anthropic were checked against its published documents on **2026-12-01**. Statements about the law were checked against the official sources linked beside them, on the dates shown. Terms, laws and products change: check the links again before you rely on them.
 
-**How to use it.** Copy this file. Run `fieldcheck governance RUN_FOLDER --out run-facts.md` on a finished run, or a trial run, and paste the result into section 7. Fill in the rest of section 7, delete anything that doesn't apply, and send it with your ethics or data management plan.
+**How to use it.** Copy this file. Before anything is sent, run `fieldcheck governance config.yaml --out run-facts.md` on the run you plan: it describes what that run will send and where, without sending anything. Paste the result into section 7. After the run, do the same with the run folder (`fieldcheck governance RUN_FOLDER`) to record what was actually sent and how to delete it. Fill in the rest of section 7, delete anything that doesn't apply, and send it with your ethics or data management plan.
 
 ## 1. The short version
 
@@ -93,7 +93,7 @@ Two settings control location ([data residency](https://platform.claude.com/docs
 
 | When | How |
 |---|---|
-| Before anything is sent | `fieldcheck run` asks twice: before the token count and before the run. Answer no. `--dry-run` stops after the cost estimate. |
+| Before anything is sent | `fieldcheck run` asks twice: before the token count and before the run. Answer no. `--dry-run` gives a rough cost estimate without sending anything at all. |
 | During a run | Ctrl-C stops fieldcheck waiting, but **a submitted batch keeps running at Anthropic.** Cancel it with `ant messages:batches cancel --message-batch-id ID`. The ids are in the run folder's `batches.json`, and `fieldcheck governance` lists them. |
 | After a run | Delete each batch: `ant messages:batches delete --message-batch-id ID` ([API reference](https://platform.claude.com/docs/en/api/messages/batches/delete)). Then delete the run folder, reports and exported copies on your side. |
 | When the project ends | Revoke the project's API key in the Claude Console. If you close the account, the DPA's 30-day deletion applies (section 3). |
@@ -124,7 +124,7 @@ Fill this in. Replace each *italic* prompt.
 | When local copies and batches will be deleted | *date or event* |
 | Contact for questions | *name and email* |
 
-**Run facts.** Paste the output of `fieldcheck governance RUN_FOLDER` here, one block per run.
+**Run facts.** Paste the output of `fieldcheck governance config.yaml` here before the run, and replace it with `fieldcheck governance RUN_FOLDER` afterwards, one block per run.
 
 ## 8. Rules that usually matter, by country
 

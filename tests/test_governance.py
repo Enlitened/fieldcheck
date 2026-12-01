@@ -120,3 +120,35 @@ def test_fallback_models_match_the_runner():
     from fieldcheck import runner
 
     assert governance.FALLBACK_MODELS == runner.FALLBACK_MODELS
+
+
+def test_preflight_sample_matches_the_runner():
+    from fieldcheck import runner
+
+    assert governance.PREFLIGHT_SAMPLE == runner.ESTIMATE_SAMPLE
+
+
+def test_facts_from_a_config_before_any_run(tmp_path, monkeypatch, capsys):
+    import anthropic
+    from test_report import CRITERIA, write_items
+
+    def no_client(**kw):
+        raise AssertionError("governance must not create an API client")
+
+    monkeypatch.setattr(anthropic, "Anthropic", no_client)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    write_items(tmp_path / "items.csv")
+    (tmp_path / "criteria.md").write_text(CRITERIA, encoding="utf-8")
+    (tmp_path / "config.yaml").write_text(
+        "name: my_review\nitems: items.csv\ncriteria: criteria.md\nsplit: dev\n", encoding="utf-8"
+    )
+    assert cli.main(["governance", str(tmp_path / "config.yaml")]) == 0
+    md = capsys.readouterr().out
+    assert md.startswith("### Planned run facts: my_review")
+    assert "Nothing has been sent yet." in md
+    assert "| Will be sent to | https://api.anthropic.com |" in md
+    assert "the text of 12 of those records, for the free token count" in md
+    assert "Records the run will send | 12 (dev split)" in md
+    assert "ant messages:batches delete" not in md
+    assert "from the config file" in md
+    assert not (tmp_path / "runs").exists()

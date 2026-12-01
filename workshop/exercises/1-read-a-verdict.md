@@ -13,7 +13,7 @@ uv run fieldcheck report examples/filges-2018-test-v2 --out filges.html
 
 Open both files in a browser. They work offline.
 
-**Paper or screen:** your facilitator has printed or shared both. (`docs/example-report.html` in the repo is the first one.)
+**Paper or screen:** your facilitator has printed or shared both. (The first one is online at https://enlitened.github.io/fieldcheck/example-report.html, and in the repo as `docs/example-report.html`.)
 
 The record titles and Claude's reasons are left out of these copies, because the abstracts belong to their publishers. You don't need them for this exercise.
 

@@ -10,7 +10,7 @@ Three models scored the same 3,673 test records with the same prompt, at medium 
 
 On the same records, Sonnet kept 15 includes that Haiku dropped, and Haiku kept 9 that Sonnet dropped: a difference that could be chance (McNemar p = 0.31). Sonnet kept 21 that Opus dropped, and Opus kept 3 that Sonnet dropped (p < 0.001). Prices are US dollars at list prices checked on 2026-11-30.
 
-**Laptop:** `uv run fieldcheck table examples/*-test-v2*` prints every run's figures. The full comparison is in `docs/compare.html`.
+**Laptop:** `uv run fieldcheck table examples/*-test-v2*` prints every run's figures. The full comparison is at https://enlitened.github.io/fieldcheck/compare.html.
 
 ## The scenario
 

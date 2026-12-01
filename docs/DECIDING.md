@@ -22,7 +22,7 @@ A one-page guide for a small team that has run fieldcheck, or is about to. It ta
 3. **You read the missed includes.** Look at the report's disagreements. Do they cluster on one criterion, one population or one kind of study? Would missing those studies change your review's conclusions? Some may be your team's label errors: fix the labels for the next test, not this one.
 4. **Your live records look like the test records:** the same topic, databases and criteria. A new search, a new field or rewritten criteria is a new test.
 5. **You will run what you tested.** The same model, effort, prompt version and criteria. When any of them changes, test again. Models are updated and retired.
-6. **Your ethics, IT or privacy office has approved the data flow.** Fill in [GOVERNANCE.md](GOVERNANCE.md) and attach `fieldcheck governance RUN_FOLDER`.
+6. **Your ethics, IT or privacy office has approved the data flow.** Fill in [GOVERNANCE.md](GOVERNANCE.md) and attach `fieldcheck governance config.yaml`, which describes the run before anything is sent.
 7. **Someone keeps checking.** Plan a spot check in live use: for example, a person screens a random 10% of what Claude excluded, and you stop if they find includes.
 8. **You report it.** Say in your methods how Claude was used, which model and what the test showed. Check what your journal or funder asks for.
 

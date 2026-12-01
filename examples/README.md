@@ -50,7 +50,7 @@ All runs use medium effort through Message Batches, on 30/70 dev/test splits.
 
 ## Which model? (M4)
 
-The whole comparison, with the paired tests, the failure taxonomy and the stability reruns, is in [`docs/compare.html`](../docs/compare.html) (download it and open it in a browser). Pooled over the five test splits (3,673 records, 372 team includes):
+The whole comparison, with the paired tests, the failure taxonomy and the stability reruns, is in [the comparison page](https://enlitened.github.io/fieldcheck/compare.html) (a copy is in `docs/compare.html`). Pooled over the five test splits (3,673 records, 372 team includes):
 
 | Model | Kept: includes + unsures | Kept: includes only | Excludes ruled out | Cost | Per 1,000 records | Answers changed on rerun |
 |---|---|---|---|---|---|---|

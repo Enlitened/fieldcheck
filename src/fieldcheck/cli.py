@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections import Counter
+from pathlib import Path
 
 from fieldcheck.config import EFFORTS, MODES, SPLITS
 from fieldcheck.items import load_items
@@ -132,6 +134,15 @@ def cmd_run(args: argparse.Namespace) -> int:
         }
         cfg = load_config(args.config, overrides)
         prepared = runner.prepare(cfg)
+        if args.dry_run:
+            estimate = runner.estimate_cost_offline(prepared)
+            print(runner.describe_estimate(prepared, estimate, endpoint, offline=True))
+            print(
+                "\nDry run: nothing left this machine. A real run counts tokens exactly first, "
+                f"sending the text of up to {runner.ESTIMATE_SAMPLE} records to the free token counter "
+                "after asking you."
+            )
+            return 0
         print(runner.describe_preflight(prepared, endpoint))
         if not (args.yes or _confirm("Send them for counting?")):
             print("Cancelled. Nothing was sent.")
@@ -161,9 +172,6 @@ def cmd_run(args: argparse.Namespace) -> int:
                 f"\nwarning: this run includes the {cfg.split} split. Score the test split once, "
                 "after the prompt is final, or the test result no longer means anything."
             )
-        if args.dry_run:
-            print("\nDry run: nothing was sent for answering, and nothing was billed.")
-            return 0
         if not (args.yes or _confirm(f"\nSend {estimate.n_items:,} records to Claude?")):
             print("Cancelled. Nothing was sent for answering (only the token-count sample above).")
             return 1
@@ -280,7 +288,26 @@ def cmd_export(args: argparse.Namespace) -> int:
 def cmd_governance(args: argparse.Namespace) -> int:
     from fieldcheck import governance
 
-    text = governance.render_markdown(governance.load_facts(args.run_folder))
+    path = Path(args.run_folder)
+    if path.is_file() and path.suffix in (".yaml", ".yml"):
+        from fieldcheck import runner
+        from fieldcheck.config import load_config
+        from fieldcheck.screening import prompt_sha256
+
+        cfg = load_config(path, {})
+        prepared = runner.prepare(cfg)
+        endpoint = os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
+        facts = governance.planned_facts(
+            cfg.to_dict(),
+            cfg.prompt_version,
+            prompt_sha256(prepared.system_prompt),
+            prepared.items_sha256,
+            len(prepared.plan),
+            endpoint,
+        )
+    else:
+        facts = governance.load_facts(path)
+    text = governance.render_markdown(facts)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:
             fh.write(text)
@@ -299,7 +326,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("validate", help="check an items.csv and show how it will be split")
     p.add_argument("items", help="path to items.csv (columns: id, text, label[, label_rater2])")
-    p.add_argument("--dev-fraction", type=float, default=0.3)
+    p.add_argument(
+        "--dev-fraction",
+        type=float,
+        default=0.3,
+        help="share of records kept for tuning (dev); the rest are the test split (default 0.3)",
+    )
     p.add_argument("--recall-target", type=_fraction, default=0.95, help="recall to aim for (default 95%%)")
     p.set_defaults(func=cmd_validate)
 
@@ -318,7 +350,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="re-score a fixed 10%% of the split (stratified by label) to measure how often answers change",
     )
-    r.add_argument("--dry-run", action="store_true", help="show the cost estimate and stop")
+    r.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="show a rough cost estimate made offline, and stop (sends nothing)",
+    )
     r.add_argument("--yes", action="store_true", help="don't ask before counting tokens or sending")
     r.set_defaults(func=cmd_run)
 
@@ -370,9 +406,12 @@ def build_parser() -> argparse.ArgumentParser:
     exp.set_defaults(func=cmd_export)
 
     gov = sub.add_parser(
-        "governance", help="print what a run sent, where, and how to delete it, for docs/GOVERNANCE.md"
+        "governance",
+        help="print what a run sends or sent, where, and how to delete it, for docs/GOVERNANCE.md",
     )
-    gov.add_argument("run_folder", help="a run folder or an exported copy")
+    gov.add_argument(
+        "run_folder", help="a run folder or an exported copy, or a config.yaml for a run not made yet"
+    )
     gov.add_argument("--out", help="write the Markdown to this file instead of printing it")
     gov.set_defaults(func=cmd_governance)
 

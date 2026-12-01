@@ -90,7 +90,8 @@ Stability runs are kept apart from the headline results. A different model scori
 - Config flag for `inference_geo` where the partner needs data to stay in a particular region. Today Anthropic's API offers `global` or `us` only, and stores data at rest in the US.
 - Message Batches (the default) are kept by Anthropic for up to 29 days and aren't covered by zero data retention; `mode: sync` is, at twice the price.
 - [`docs/GOVERNANCE.md`](GOVERNANCE.md): a template the researcher can hand to their ethics, IT or privacy office or procurement team, with the cross-border rules for Australia, New Zealand, Singapore and other Asia-Pacific countries, each linked to its official source and dated. Built in M6.
-- `fieldcheck governance RUN_FOLDER` (`governance.py`, pure and offline) prints a run's facts for section 7 of the template: model, endpoint, region, records and fields sent, with the commands to delete its batches.
+- `fieldcheck governance RUN_FOLDER` (`governance.py`, pure and offline) prints a run's facts for section 7 of the template: model, endpoint, region, records and fields sent, with the commands to delete its batches. Given a `config.yaml` instead, it describes the planned run before anything is sent.
+- `fieldcheck run --dry-run` is fully offline: it guesses token counts from text length (2.7 characters per token, measured at 2.8-3.3 on the case-study runs, so it errs high) and sends nothing. A real run still counts tokens exactly, after asking.
 
 ## 7. Metrics
 
@@ -178,7 +179,7 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
 - Python ≥3.12, packaged with **uv** and a committed `uv.lock`; official `anthropic` SDK.
 - Modules: `items` (load and validate), `splits`, `config`, `pricing`, `screening` (prompt and answer format), `runner` (preflight, batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `assess` (the report's statistics, pure), `verdict` (operating-mode logic, pure), `report` (Jinja → single HTML), `compare` (paired McNemar tests, flip rates and which model suffices, pure), `taxonomy` (failure codes: load, validate, check coverage, pure), `governance` (a run's data-handling facts for the governance template, pure) and `comparison` (`fieldcheck compare`: the cross-model page, rebuilt offline from run folders).
 - (planned) Task types as plugins (`ScreeningTask`, later `CodingTask`, `ExtractionTask`) sharing the runner and report. Today the screening task is built in.
-- Entry points: `fieldcheck validate`, `fieldcheck run config.yaml`, `fieldcheck report RUN_FOLDER`, `fieldcheck governance RUN_FOLDER`; a worked example notebook later.
+- Entry points: `fieldcheck validate`, `fieldcheck run config.yaml`, `fieldcheck report RUN_FOLDER`, `fieldcheck governance RUN_FOLDER|config.yaml`; a worked example notebook later.
 - Tests: metrics checked against hand-computed fixtures; runner tested with a recorded or fake client, so CI makes no live calls.
 - Every run writes `runs/<timestamp>/` with config, raw responses, predictions.csv and report.html, so it can be reproduced and audited.
 

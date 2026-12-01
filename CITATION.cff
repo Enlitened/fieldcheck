@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use fieldcheck in your research, please cite it as below."
+title: "fieldcheck: check whether Claude is good enough for a research task, on your own labelled data"
+type: software
+authors:
+  - family-names: Sergay
+    given-names: Colin
+version: 0.1.0
+date-released: 2026-12-01
+license: MIT
+repository-code: "https://github.com/Enlitened/fieldcheck"
+url: "https://enlitened.github.io/fieldcheck/"
+abstract: >-
+  fieldcheck evaluates Claude on records a research team has already labelled by hand,
+  before the team relies on it. It reports agreement with the team's experts with
+  confidence intervals, where Claude fails with examples, the cost, and a conservative
+  verdict. The first task is title and abstract screening for systematic reviews,
+  tested on five reviews from the SYNERGY dataset.
+keywords:
+  - systematic review
+  - screening
+  - LLM evaluation
+  - Claude
+  - evidence synthesis

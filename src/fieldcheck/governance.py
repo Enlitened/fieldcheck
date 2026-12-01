@@ -2,7 +2,8 @@
 
 ``fieldcheck governance RUN_FOLDER`` prints these as Markdown, ready to paste into
 section 7 of ``docs/GOVERNANCE.md``. Everything here is offline and pure: it reads
-``config.json``, ``summary.json`` and ``batches.json`` and calls nothing.
+``config.json``, ``summary.json`` and ``batches.json`` and calls nothing. Given a
+``config.yaml`` instead, the CLI uses ``planned_facts`` to describe a run before it happens.
 
 The statements about Anthropic's handling of data were checked against Anthropic's
 documentation on ``CHECKED``. They change: check the linked pages again before you rely
@@ -20,6 +21,8 @@ RETENTION_URL = "https://platform.claude.com/docs/en/manage-claude/api-and-data-
 RESIDENCY_URL = "https://platform.claude.com/docs/en/manage-claude/data-residency"
 BATCH_RETENTION_URL = "https://platform.claude.com/docs/en/build-with-claude/batch-processing#data-retention"
 BATCH_RETENTION_DAYS = 29
+# The same as runner.ESTIMATE_SAMPLE (a test checks): records sent to the token counter first.
+PREFLIGHT_SAMPLE = 20
 # The same as runner.FALLBACK_MODELS (a test checks): in sync mode, another model may answer
 # a request these decline. Kept here so this module needs no API client.
 FALLBACK_MODELS = frozenset({"claude-opus-5-5", "claude-sonnet-5-5"})
@@ -56,6 +59,37 @@ class RunFacts:
     answered_by_other_model: int
     cost_usd: float | None
     exported: bool
+    planned: bool = False  # made from config.yaml before any run: nothing has been sent
+
+
+def planned_facts(
+    cfg: dict, prompt_version: str, prompt_sha: str, items_sha: str, planned: int, endpoint: str
+) -> RunFacts:
+    """Facts for a run that hasn't happened yet, from its config, so the paperwork can come first."""
+    return RunFacts(
+        run="not run yet",
+        name=cfg["name"],
+        created="not run yet",
+        model=cfg["model"],
+        effort=cfg.get("effort", "unknown"),
+        mode=cfg.get("mode", "batch"),
+        split=cfg.get("split", "unknown"),
+        endpoint=endpoint,
+        inference_geo=cfg.get("inference_geo"),
+        records_planned=planned,
+        records_sent=None,
+        records_counted=min(PREFLIGHT_SAMPLE, planned),
+        fields_sent=("text",),
+        prompt_version=prompt_version,
+        prompt_sha256=prompt_sha,
+        items_sha256=items_sha,
+        batch_ids=(),
+        batches_known=False,
+        answered_by_other_model=0,
+        cost_usd=None,
+        exported=False,
+        planned=True,
+    )
 
 
 def run_facts(run: str, meta: dict, summary: dict | None, batches: list | None, planned: int) -> RunFacts:
@@ -102,11 +136,11 @@ def load_facts(path: str | Path) -> RunFacts:
     return run_facts(path.name, read("config.json"), read("summary.json"), read("batches.json"), len(plan))
 
 
-def region_text(geo: str | None) -> str:
+def region_text(geo: str | None, planned: bool = False) -> str:
     if geo == "us":
         return (
-            "US only (`inference_geo: us`). Inference ran only on US-based infrastructure, "
-            "at 1.1 times the price."
+            f"US only (`inference_geo: us`). Inference {'will run' if planned else 'ran'} only on US-based "
+            "infrastructure, at 1.1 times the price."
         )
     if geo == "global":
         return (
@@ -114,7 +148,8 @@ def region_text(geo: str | None) -> str:
             "select countries in the US, Europe, Asia and Australia."
         )
     return (
-        "Not set by fieldcheck, so your workspace's default applied. Unless an admin set it to `us`, that "
+        f"Not set by fieldcheck, so your workspace's default {'will apply' if planned else 'applied'}. "
+        "Unless an admin set it to `us`, that "
         "is `global`: inference may run in any available region. Check the workspace's data residency "
         "settings in the Claude Console."
     )
@@ -146,29 +181,59 @@ def _count(n: int | None) -> str:
     return "not recorded (the run hasn't finished)" if n is None else f"{n:,}"
 
 
-def render_markdown(f: RunFacts) -> str:
-    """The run's facts as Markdown, for section 7 of docs/GOVERNANCE.md."""
-    rows = [
-        ("Run", f"`{f.run}`" + (" (an exported copy)" if f.exported else "")),
+def _planned_rows(f: RunFacts) -> list[tuple[str, str]]:
+    return [
+        ("Status", "**Planned. Nothing has been sent yet.** Made from the run's config.yaml."),
         ("Review name", f.name),
-        ("Started", f.created),
-        ("Sent to", f.endpoint),
+        ("Will be sent to", f.endpoint),
         ("Model", f"{f.model}, effort {f.effort}"),
-        ("Records in the run", f"{f.records_planned:,} ({f.split} split)"),
-        ("Records sent", _count(f.records_sent)),
-        ("Sent once more before the run", f"{f.records_counted:,} records' text, for the free token count"),
+        ("Records the run will send", f"{f.records_planned:,} ({f.split} split)"),
+        (
+            "Sent first, after asking",
+            f"the text of {f.records_counted:,} of those records, for the free token count",
+        ),
         ("Fields sent per record", ", ".join(f.fields_sent) + ", with the instructions and your criteria"),
         ("Never sent", "; ".join(NEVER_SENT)),
-        ("Processing region", region_text(f.inference_geo)),
-        ("How it was sent", "Message Batches" if f.mode == "batch" else "Direct Messages API calls"),
-        ("Answered by another model", f"{f.answered_by_other_model:,}"),
+        ("Processing region", region_text(f.inference_geo, planned=True)),
+        ("How it will be sent", "Message Batches" if f.mode == "batch" else "Direct Messages API calls"),
         ("Prompt", f"{f.prompt_version}, SHA-256 `{f.prompt_sha256[:16]}…`"),
         ("Items file", f"SHA-256 `{f.items_sha256[:16]}…`"),
     ]
+
+
+def render_markdown(f: RunFacts) -> str:
+    """The run's facts as Markdown, for section 7 of docs/GOVERNANCE.md."""
+    rows = (
+        _planned_rows(f)
+        if f.planned
+        else [
+            ("Run", f"`{f.run}`" + (" (an exported copy)" if f.exported else "")),
+            ("Review name", f.name),
+            ("Started", f.created),
+            ("Sent to", f.endpoint),
+            ("Model", f"{f.model}, effort {f.effort}"),
+            ("Records in the run", f"{f.records_planned:,} ({f.split} split)"),
+            ("Records sent", _count(f.records_sent)),
+            (
+                "Sent once more before the run",
+                f"{f.records_counted:,} records' text, for the free token count",
+            ),
+            (
+                "Fields sent per record",
+                ", ".join(f.fields_sent) + ", with the instructions and your criteria",
+            ),
+            ("Never sent", "; ".join(NEVER_SENT)),
+            ("Processing region", region_text(f.inference_geo)),
+            ("How it was sent", "Message Batches" if f.mode == "batch" else "Direct Messages API calls"),
+            ("Answered by another model", f"{f.answered_by_other_model:,}"),
+            ("Prompt", f"{f.prompt_version}, SHA-256 `{f.prompt_sha256[:16]}…`"),
+            ("Items file", f"SHA-256 `{f.items_sha256[:16]}…`"),
+        ]
+    )
     if f.cost_usd is not None:
         rows.append(("Cost (estimated)", f"${f.cost_usd:,.2f}"))
     out = [
-        f"### Run facts: {f.name}",
+        f"### {'Planned run' if f.planned else 'Run'} facts: {f.name}",
         "",
         "| | |",
         "|---|---|",
@@ -179,7 +244,12 @@ def render_markdown(f: RunFacts) -> str:
         "whatever the processing region.",
     ]
     out += ["", "**To delete what Anthropic holds for this run:**", ""]
-    if f.mode == "batch" and f.batch_ids:
+    if f.planned:
+        out.append(
+            "Nothing has been sent yet. After the run, run `fieldcheck governance` again on the run folder: "
+            "it lists what was sent and the commands to delete it."
+        )
+    elif f.mode == "batch" and f.batch_ids:
         out += [
             "Delete each batch with the same credentials the run used (cancel it first, with "
             "`ant messages:batches cancel`, if it is still running):",
@@ -201,11 +271,12 @@ def render_markdown(f: RunFacts) -> str:
             "There is nothing to delete through the API: direct calls aren't stored as batches. Other "
             "retention follows your organisation's terms (see GOVERNANCE.md section 3)."
         )
+    if not f.planned:
+        out += ["", "Delete the local copies too: the run folder, any report.html and any exported copies."]
     out += [
         "",
-        "Delete the local copies too: the run folder, any report.html and any exported copies.",
-        "",
-        f"*Generated by `fieldcheck governance` from the run folder. Statements about Anthropic were checked "
+        f"*Generated by `fieldcheck governance` from the {'config file' if f.planned else 'run folder'}. "
+        "Statements about Anthropic were checked "
         f"against [its retention]({RETENTION_URL}) and [data residency]({RESIDENCY_URL}) pages on {CHECKED}; "
         "check them again before you rely on them.*",
         "",

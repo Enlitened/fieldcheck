@@ -269,7 +269,29 @@ def estimate_cost(client, prepared: Prepared, sample_size: int = ESTIMATE_SAMPLE
     sample_tokens = sum(_count(client, build_params(cfg, prepared.system_prompt, t)) - prefix for t in sample)
     per_char = sample_tokens / max(1, sum(len(t) for t in sample))
     record_tokens = round(per_char * sum(len(t) for t in texts))
+    return _estimate(cfg, n, prefix, record_tokens)
 
+
+# Offline estimates. Measured on the five case-study test runs: record text came to 2.8-3.3
+# characters per token, and the fixed prompt to its characters / 3 plus 305-327 tokens for the
+# answer schema and request framing. These round towards more tokens, so the estimate errs high.
+OFFLINE_CHARS_PER_TOKEN = 2.7
+OFFLINE_PREFIX_OVERHEAD = 350
+
+
+def estimate_cost_offline(prepared: Prepared) -> CostEstimate:
+    """A rough estimate that sends nothing: token counts guessed from text length.
+
+    It errs high (see ``OFFLINE_CHARS_PER_TOKEN``). A real run still counts tokens exactly,
+    after asking, before it sends anything for answering.
+    """
+    cfg, texts = prepared.cfg, list(prepared.texts.values())
+    prefix = round(len(prepared.system_prompt) / OFFLINE_CHARS_PER_TOKEN) + OFFLINE_PREFIX_OVERHEAD
+    record_tokens = round(sum(len(format_record(t)) for t in texts) / OFFLINE_CHARS_PER_TOKEN)
+    return _estimate(cfg, len(texts), prefix, record_tokens)
+
+
+def _estimate(cfg: RunConfig, n: int, prefix: int, record_tokens: int) -> CostEstimate:
     batch = cfg.mode == "batch"
     if prefix >= MIN_CACHEABLE_TOKENS:
         expected = Usage(
@@ -305,8 +327,13 @@ def _output_source(cfg: RunConfig) -> str:
     return "a guess: thinking can't be counted in advance, and this model and effort haven't been measured"
 
 
-def describe_estimate(prepared: Prepared, est: CostEstimate, endpoint: str) -> str:
+def describe_estimate(prepared: Prepared, est: CostEstimate, endpoint: str, offline: bool = False) -> str:
     cfg = prepared.cfg
+    how_counted = (
+        "rough, made offline from text length; it errs high"
+        if offline
+        else f"tokens counted on a sample of {min(ESTIMATE_SAMPLE, est.n_items)} records"
+    )
     splits = Counter(p.split for p in prepared.plan)
     includes = sum(p.label == POSITIVE for p in prepared.plan)
     how = "Message Batches (half price)" if cfg.mode == "batch" else "direct calls"
@@ -318,7 +345,7 @@ def describe_estimate(prepared: Prepared, est: CostEstimate, endpoint: str) -> s
     geo = f", inference_geo={cfg.inference_geo}" if cfg.inference_geo else ""
     split_counts = ", ".join(f"{k} {splits[k]:,}" for k in ("dev", "test") if splits[k])
     lines = [
-        f"Cost estimate for {cfg.name} (prices checked {PRICES_CHECKED})",
+        f"Cost estimate for {cfg.name} ({how_counted}; prices checked {PRICES_CHECKED})",
         f"  items:          {est.n_items:,} ({split_counts}; {includes:,} human includes)",
         f"  model:          {cfg.model}, effort {cfg.effort}, {how}{geo}",
         f"  fixed prompt:   {est.prefix_tokens:,} tokens per request, {cache}",
@@ -326,10 +353,11 @@ def describe_estimate(prepared: Prepared, est: CostEstimate, endpoint: str) -> s
         f"  answers:        ~{est.output_tokens_per_item:,} tokens each ({_output_source(cfg)})",
         f"  estimated cost: ${est.estimate_usd:,.2f}",
         f"  worst case:     ~${est.ceiling_usd:,.2f} (no cache hits and every answer at "
-        f"max_tokens {cfg.max_tokens:,}; scaled from a sample, not enforced)",
+        f"max_tokens {cfg.max_tokens:,}; {'from text length' if offline else 'scaled from a sample'}, "
+        "not enforced)",
         "",
-        f"What leaves this machine: the text of {est.n_items:,} records, each with the instructions "
-        f"and your criteria, sent to {endpoint}.",
+        f"What {'a real run would send' if offline else 'leaves this machine'}: the text of "
+        f"{est.n_items:,} records, each with the instructions and your criteria, sent to {endpoint}.",
         "Item ids, human labels and other columns are not sent.",
     ]
     return "\n".join(lines)

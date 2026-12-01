@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fieldcheck</title>
+<meta name="description" content="Check whether Claude is good enough for a research task, on your own labelled data, before you rely on it.">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fcfcfb; --surface: #ffffff; --surface-2: #f4f3f0;
+  --ink: #0b0b0b; --ink-2: #52514e; --muted: #6e6d68; --line: #e2e1dc;
+  --accent: #2a78d6;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1a1a19; --surface: #222220; --surface-2: #2a2a28;
+    --ink: #f0efec; --ink-2: #c3c2b7; --muted: #a09f97; --line: #3a3a37;
+    --accent: #3987e5;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1a1a19; --surface: #222220; --surface-2: #2a2a28;
+  --ink: #f0efec; --ink-2: #c3c2b7; --muted: #a09f97; --line: #3a3a37;
+  --accent: #3987e5;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); }
+main { max-width: 880px; margin: 0 auto; padding: 40px 16px 64px; }
+h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 1.25rem; margin: 40px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+.sub { color: var(--ink-2); font-size: 1.1rem; margin: 0 0 18px; }
+.small { font-size: 0.875rem; color: var(--ink-2); }
+code { font-family: var(--mono); font-size: 0.85em; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+        padding: 16px 18px; text-decoration: none; color: var(--ink); }
+.card:hover { border-color: var(--accent); }
+.card strong { display: block; color: var(--accent); margin-bottom: 4px; }
+.card span { color: var(--ink-2); font-size: 0.925rem; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.925rem; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.total td { font-weight: 600; }
+figure { margin: 18px 0; }
+figure img { width: 100%; max-width: 560px; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+figcaption { font-size: 0.875rem; color: var(--ink-2); margin-top: 6px; max-width: 560px; }
+ul { padding-left: 20px; }
+li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>fieldcheck</h1>
+<p class="sub">Is Claude good enough for this research task, on our data? Check before you rely on it.</p>
+
+<p>You bring records your team has already judged by hand. fieldcheck runs Claude on the same records and reports how often it agrees with your experts (with confidence intervals), where it fails with real examples, what it would cost, and a conservative verdict on which way of working, if any, the evidence supports. Today it covers title and abstract screening for systematic reviews.</p>
+
+<p>It's an open-source evaluation tool, not a screening product, and it isn't affiliated with Anthropic. Code, prompts and every run are on <a href="https://github.com/Enlitened/fieldcheck">GitHub</a>.</p>
+
+<div class="cards">
+  <a class="card" href="example-report.html"><strong>Example report →</strong><span>A real run on a published review: the verdict, where Claude failed and the cost.</span></a>
+  <a class="card" href="compare.html"><strong>Model comparison →</strong><span>Claude Haiku, Sonnet and Opus 5.5 on five reviews, with failure types and stability.</span></a>
+  <a class="card" href="https://github.com/Enlitened/fieldcheck#evaluate-your-own-review"><strong>Evaluate your own review →</strong><span>What data you need and the commands to run.</span></a>
+</div>
+
+<figure>
+  <a href="example-report.html"><img src="verdict.png" alt="The verdict card for the van_der_Valk_2021 test split: second screener, provisional. Forwarding every record Claude didn't exclude kept 103 of 112 of the team's includes (92%; 95% CI 85–96%), clearing the 80% second-screener bar but not the 95% needed to drop records unread."></a>
+  <figcaption>The verdict from the example report. It clears the bar for a second screener, but not the 95% needed to let Claude drop records unread.</figcaption>
+</figure>
+
+<h2>Results so far</h2>
+<p>Five published systematic reviews from the SYNERGY dataset. One prompt, tuned on development splits and then frozen; each held-out test split scored once per model. “Kept” is the share of the team's includes that Claude kept in play.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Review (test split)</th><th class="num">Includes</th><th class="num">Haiku 5.5</th><th class="num">Sonnet 5.5</th><th class="num">Opus 5.5</th></tr></thead>
+  <tbody>
+    <tr><td>Sanchez-Gomez_2024</td><td class="num">110</td><td class="num">92%</td><td class="num">95%</td><td class="num">90%</td></tr>
+    <tr><td>van_der_Valk_2021</td><td class="num">112</td><td class="num">92%</td><td class="num">92%</td><td class="num">92%</td></tr>
+    <tr><td>Mejean_2024</td><td class="num">67</td><td class="num">81%</td><td class="num">88%</td><td class="num">76%</td></tr>
+    <tr><td>Filges_2018</td><td class="num">38</td><td class="num">84%</td><td class="num">87%</td><td class="num">84%</td></tr>
+    <tr><td>Butink_2023</td><td class="num">45</td><td class="num">87%</td><td class="num">80%</td><td class="num">71%</td></tr>
+    <tr class="total"><td>All five, pooled</td><td class="num">372</td><td class="num">88%</td><td class="num">90%</td><td class="num">85%</td></tr>
+    <tr><td>Cost per 1,000 records</td><td></td><td class="num">$0.10</td><td class="num">$1.47</td><td class="num">$3.25</td></tr>
+  </tbody>
+</table>
+</div>
+<ul>
+  <li>Haiku kept about as many includes as Sonnet (McNemar p = 0.31) at a fifteenth of the cost. Opus kept fewer.</li>
+  <li>Claude cleared the bar for a second screener on two reviews, provisionally. It showed it could drop records unread only once, and only just.</li>
+  <li>The whole evaluation cost about $21 in API calls.</li>
+</ul>
+<p class="small">Details, caveats and what's still to test: <a href="https://github.com/Enlitened/fieldcheck#results-so-far">the README</a>.</p>
+
+<h2>Deciding and teaching others</h2>
+<ul>
+  <li><a href="https://github.com/Enlitened/fieldcheck/blob/main/docs/DECIDING.md">Decision guide</a>: one page from the report's verdict to a decision your team can defend.</li>
+  <li><a href="https://github.com/Enlitened/fieldcheck/blob/main/docs/GOVERNANCE.md">Governance template</a>: for your ethics committee or privacy office, with the rules in seven Asia-Pacific countries. Not legal advice.</li>
+  <li><a href="https://github.com/Enlitened/fieldcheck/tree/main/workshop">90-minute workshop pack</a>: for teams being told “AI can do your screening”. No API key needed.</li>
+</ul>
+
+<p class="small" style="margin-top:40px">MIT licence. Titles in the example pages belong to their publishers; see the <a href="https://github.com/Enlitened/fieldcheck#licence">licence notes</a>.</p>
+</main>
+</body>
+</html>

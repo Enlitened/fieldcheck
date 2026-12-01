@@ -256,7 +256,7 @@ class TestCli:
         assert "This copy leaves out the abstracts and Claude's written reasons" in html
         assert not (run / "report.html").exists()
 
-    def test_declining_the_token_count_sends_nothing(self, tmp_path, monkeypatch, capsys):
+    def _setup(self, tmp_path, monkeypatch):
         import anthropic
 
         write_items(tmp_path / "items.csv")
@@ -265,11 +265,29 @@ class TestCli:
         client = FakeClient(perfect)
         client.base_url = "https://api.example.test"
         monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: client)
+        return client
+
+    def test_declining_the_token_count_sends_nothing(self, tmp_path, monkeypatch, capsys):
+        client = self._setup(tmp_path, monkeypatch)
         monkeypatch.setattr("builtins.input", lambda prompt="": "n")
-        assert cli.main(["run", str(tmp_path / "config.yaml"), "--dry-run"]) == 1
+        assert cli.main(["run", str(tmp_path / "config.yaml")]) == 1
         out = capsys.readouterr().out
         assert "sends the prompt and the text of 12 of the 12 records" in out
         assert "Cancelled. Nothing was sent." in out
+        assert client.count_calls == 0 and client.batches_created == []
+
+    def test_dry_run_is_offline_and_never_asks(self, tmp_path, monkeypatch, capsys):
+        client = self._setup(tmp_path, monkeypatch)
+
+        def no_input(prompt=""):
+            raise AssertionError("a dry run must not ask to send anything")
+
+        monkeypatch.setattr("builtins.input", no_input)
+        assert cli.main(["run", str(tmp_path / "config.yaml"), "--dry-run"]) == 0
+        out = capsys.readouterr().out
+        assert "rough, made offline from text length" in out
+        assert "What a real run would send: the text of 12 records" in out
+        assert "Dry run: nothing left this machine." in out
         assert client.count_calls == 0 and client.batches_created == []
 
 

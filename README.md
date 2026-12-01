@@ -2,6 +2,8 @@
 
 **Can we trust it? Check before you rely on it.**
 
+**See it first:** [an example report](https://enlitened.github.io/fieldcheck/example-report.html) · [the model comparison](https://enlitened.github.io/fieldcheck/compare.html) · [project page](https://enlitened.github.io/fieldcheck/)
+
 fieldcheck helps a researcher or a nonprofit team answer one question: *is Claude good enough for this task, on our data?* You bring records your team has already judged by hand. fieldcheck runs Claude on the same records and tells you, in plain language:
 
 - how often Claude agrees with your experts, with confidence intervals, and how often your experts agree with each other when you have a second person's labels
@@ -19,7 +21,7 @@ It is an **evaluation** tool, not a screening product. It never makes decisions 
 
 ## Results so far
 
-Three models, one prompt (tuned on dev splits with Claude Haiku 5.5, then frozen), medium effort, each test split scored once per model. "Kept" is the share of the team's includes kept in play when a person checks the records Claude marks unsure ([all runs and details](examples/README.md); [the full comparison](docs/compare.html)):
+Three models, one prompt (tuned on dev splits with Claude Haiku 5.5, then frozen), medium effort, each test split scored once per model. "Kept" is the share of the team's includes kept in play when a person checks the records Claude marks unsure ([all runs and details](examples/README.md); [the full comparison](https://enlitened.github.io/fieldcheck/compare.html)):
 
 | Review (test split) | Includes | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 | Best verdict |
 |---|---|---|---|---|---|
@@ -51,7 +53,7 @@ uv run fieldcheck compare examples/*-test-v2* examples/stability/* \
     --second-pass cases/systematic-review/failure_codes_second_pass.csv --out compare.html
 ```
 
-Then open `report.html` or `compare.html`. A redacted copy of that report is at [`docs/example-report.html`](docs/example-report.html), and of the comparison at [`docs/compare.html`](docs/compare.html) (download them and open them in a browser).
+Then open `report.html` or `compare.html`. (In PowerShell, put each command on one line, and name the example folders instead of using `*`.) Or view them online without installing anything: [the example report](https://enlitened.github.io/fieldcheck/example-report.html) and [the comparison](https://enlitened.github.io/fieldcheck/compare.html) (redacted copies of `docs/example-report.html` and `docs/compare.html`).
 
 ## Why
 
@@ -59,7 +61,14 @@ People are told "AI can screen your literature / code your survey responses / ex
 
 ## Evaluate your own review
 
-You need [uv](https://docs.astral.sh/uv/) and an Anthropic API key (sign in once with `ant auth login`, or set `ANTHROPIC_API_KEY`). Make a folder with three files:
+**Set up once.** You need a terminal (Terminal on a Mac, PowerShell on Windows).
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs everything else fieldcheck needs, Python included.
+2. Get the code: `git clone https://github.com/Enlitened/fieldcheck.git`, or use **Code → Download ZIP** on GitHub and unzip it. Then move into the folder: `cd fieldcheck`.
+3. Run `uv sync`.
+4. Only for the real run, an Anthropic API key from the [Claude Console](https://platform.claude.com/), ideally in your organisation's workspace. Set it in the terminal you run fieldcheck from: `export ANTHROPIC_API_KEY=sk-ant-...` on a Mac or Linux, or `$env:ANTHROPIC_API_KEY="sk-ant-..."` in PowerShell. (If you use Anthropic's `ant` CLI, `ant auth login` works too.) Everything up to the real run works without a key.
+
+**Make a folder with three files.**
 
 **`items.csv`**, one row per record, saved as CSV UTF-8:
 
@@ -73,7 +82,13 @@ R002,"Title: School meals and attendance
 Abstract: ...",exclude
 ```
 
-`label` is your team's title/abstract decision (`include` / `exclude`). An optional `label_rater2` column holds a second person's independent labels, for the human-vs-human baseline, and an optional `label_fulltext` column holds the final full-text decision. Any other columns are kept as metadata and never sent.
+- `id` is any unique reference, such as your reference manager's record number.
+- `text` is what Claude reads. If your export has separate Title and Abstract columns (say B and C), add a column in Excel with `="Title: "&B2&CHAR(10)&CHAR(10)&"Abstract: "&C2`, fill it down, copy it and **Paste Special → Values**, then name it `text`. Save with **File → Save As → CSV UTF-8**.
+- `label` is your team's title/abstract decision, `include` or `exclude` (capitals are fine). This is what Claude is measured against.
+- Optional: `label_rater2` holds a second person's own decisions, for comparing people with each other, and `label_fulltext` holds the final full-text decision.
+- Any other columns are kept as metadata and never sent.
+
+**If two people screened and then agreed a consensus,** put the consensus in `label`: it's the best reference you have. For the human comparison, put one screener's original decisions in `label_rater2`. That screener helped make the consensus, so people will look more consistent with each other than they really are. Say so when you report it.
 
 **`criteria.md`**, your criteria in your own words. The first `# ` heading is the review topic. If the file has a `## Criteria given to the screener` section, only that section is sent; otherwise the whole file is.
 
@@ -94,19 +109,22 @@ items: items.csv
 criteria: criteria.md
 model: claude-haiku-5-5
 effort: medium
-split: dev          # tune on dev; score test once, when the prompt is final
+split: dev          # try things on dev; score test once, when the criteria are final
 ```
 
-Then:
+**Dev and test.** fieldcheck sets aside 30% of your records (the *dev* split) for trying things, and keeps 70% (the *test* split) for one final, honest score. Both have the same mix of includes. `validate` shows the counts; change the share with `dev_fraction` in the config.
+
+**Then, from inside the fieldcheck folder** (with your folder's path in place of `myreview`):
 
 ```sh
-uv run fieldcheck validate items.csv              # checks the file; says what the test split could show
-uv run fieldcheck run config.yaml --dry-run       # cost estimate; nothing is answered or billed
-uv run fieldcheck run config.yaml                 # asks before spending
-uv run fieldcheck report runs/<folder>            # writes runs/<folder>/report.html and prints the verdict
+uv run fieldcheck validate myreview/items.csv               # checks the file; says what the test split could show
+uv run fieldcheck run myreview/config.yaml --dry-run        # rough cost estimate, made offline; sends nothing
+uv run fieldcheck governance myreview/config.yaml --out run-facts.md   # what will be sent, for your ethics or privacy office
+uv run fieldcheck run myreview/config.yaml                  # asks before sending anything, and again before spending
+uv run fieldcheck report runs/<folder>                      # writes runs/<folder>/report.html and prints the verdict
 ```
 
-Freeze `items.csv` before you start tuning: adding or removing rows can move records between dev and test. When the prompt and criteria are final, run once more with `split: test`.
+**What you can tune is `criteria.md`.** If Claude misreads a criterion on dev, reword it and run dev again. The prompt around your criteria is fixed and versioned, so results stay comparable. When the criteria are final, set `split: test` and run once. Freeze `items.csv` before you start: adding or removing rows can move records between dev and test.
 
 ## What a run does
 
@@ -171,12 +189,26 @@ uv run fieldcheck run cases/systematic-review/Filges_2018/config.yaml --dry-run
 
 Every metric is a pure function in [`metrics.py`](src/fieldcheck/metrics.py), tested against values worked out by hand. The report's statistics ([`assess.py`](src/fieldcheck/assess.py)) and verdict logic ([`verdict.py`](src/fieldcheck/verdict.py)) are pure, tested functions too, kept apart from the HTML.
 
+## Words used here
+
+- **Include, exclude, unsure:** Claude's answer for a record. Unsure means a person should look.
+- **Recall:** of the records your team included, the share Claude kept. Missing an include is the costly mistake, so this matters most.
+- **Specificity:** of the records your team excluded, the share Claude ruled out. This is the reading it saves.
+- **Confidence interval (CI):** the range the true figure plausibly lies in, given how many records were tested. fieldcheck judges on its *low end*, so a lucky small sample can't pass.
+- **Dev and test splits:** records for trying things, and records kept back for one final score.
+- **WSS@95:** the share of reading saved while still keeping 95% of includes, a standard screening measure.
+- **McNemar test:** checks whether one model keeps includes another drops, on the same records, beyond chance.
+- **Tokens:** the units Anthropic charges by, roughly three characters of English text each.
+- **Message Batches:** sending records in bulk to be answered within a day, at half price. **Prompt caching:** your criteria are processed once and reused for every record, which costs less.
+- **Run folder:** what each run writes to `runs/`: settings, prompt, answers and costs. The report is built from it.
+- **ZDR (zero data retention):** an agreement some organisations have with Anthropic. It doesn't cover Message Batches (see `mode: sync` below).
+
 ## Data handling
 
 Your data stays on your machine except for the API calls themselves, and those carry only the text column, with the instructions and your criteria. Every run's `summary.json` records what was sent and where, and the report has a "what left your machine" section. By default a run uses Message Batches, which Anthropic keeps for up to 29 days unless you delete them, and which a zero data retention agreement doesn't cover; `mode: sync` sends direct calls instead, at twice the price.
 
 - [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md) is a template to hand to an ethics, IT or privacy office, or a procurement team: what is sent and kept, regions, who can see it, how to stop and delete, the cross-border rules in Australia, New Zealand, Singapore and other Asia-Pacific countries, then procurement notes. It isn't legal advice; every claim links its source.
-- `fieldcheck governance RUN_FOLDER` prints a run's facts for the template, offline: model, endpoint, region, records and fields sent, with the commands to delete its batches.
+- `fieldcheck governance config.yaml` prints what a run *will* send, before anything leaves your machine, so the paperwork can come first. `fieldcheck governance RUN_FOLDER` prints what a finished run sent: model, endpoint, region, records and fields, with the commands to delete its batches. Both are offline.
 
 ## Deciding, and teaching others
 
