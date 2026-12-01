@@ -68,6 +68,16 @@ def test_published_comparison_rebuilds(tmp_path):
         "claude-opus-5-5": (317, 372),
     }
     assert set(c.stability) == set(kept)
+    # the cautious filter's rule: Sonnet kept 9 includes Haiku's confident excludes dropped, 1 the other way
+    cautious = {(r.model_a, r.model_b): (r.only_a, r.only_b) for r in c.cautious_pairs}
+    assert cautious[("claude-haiku-5-5", "claude-sonnet-5-5")] == (1, 9)
+    # confidence changes move the cautious filter even where decisions held
+    flips = {m: (s.cautious.successes, s.cautious.total) for m, (s, _) in c.stability.items()}
+    assert flips == {
+        "claude-haiku-5-5": (46, 367),
+        "claude-sonnet-5-5": (28, 367),
+        "claude-opus-5-5": (21, 367),
+    }
 
 
 def test_example_run_rebuilds(tmp_path):

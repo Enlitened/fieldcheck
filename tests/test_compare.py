@@ -6,10 +6,12 @@ from fieldcheck.assess import Prediction
 from fieldcheck.compare import (
     BANDS,
     NO_ANSWER,
+    Paired,
     band,
     best_verdict,
     clustering,
     kept,
+    kept_cautious,
     mcnemar_exact,
     output_tokens_per_item,
     paired,
@@ -97,6 +99,32 @@ def test_kept_means_not_excluded():
     assert kept(p("1", "include", None)) and not kept(p("1", "include", "exclude", 1))
 
 
+class TestCautiousAndDifference:
+    def test_cautious_keeps_everything_but_confident_excludes(self):
+        assert kept_cautious(p("1", "include", "exclude", 4))
+        assert not kept_cautious(p("1", "include", "exclude", 5))
+        assert kept_cautious(p("1", "include", "unsure", 2)) and kept_cautious(p("1", "include", None))
+
+    def test_paired_under_the_cautious_rule(self):
+        a = [p("1", "include", "exclude", 4), p("2", "include", "exclude", 5)]
+        b = [p("1", "include", "exclude", 5), p("2", "include", "exclude", 5)]
+        assert (paired(a, b, "a", "b").only_a, paired(a, b, "a", "b").neither) == (0, 2)
+        r = paired(a, b, "a", "b", keep=kept_cautious)
+        assert (r.only_a, r.only_b, r.neither) == (1, 0, 1)
+
+    def test_difference_hand_worked(self):
+        # b=9 (only A), c=15 (only B), n=372: d = 6/372; se = sqrt(24 - 36/372) / 372
+        r = Paired("a", "b", records=372, both=320, only_a=9, only_b=15, neither=28)
+        d, lo, hi = r.difference()
+        half = 1.959963984540054 * math.sqrt(24 - 36 / 372) / 372
+        assert d == pytest.approx(6 / 372)
+        assert (lo, hi) == (pytest.approx(6 / 372 - half), pytest.approx(6 / 372 + half))
+        assert round(lo * 100, 1) == -1.0 and round(hi * 100, 1) == 4.2
+
+    def test_difference_with_no_records(self):
+        assert all(math.isnan(x) for x in Paired("a", "b", 0, 0, 0, 0, 0).difference())
+
+
 class TestStability:
     def test_bands(self):
         assert band(p("1", "include", "include", 5)) == BANDS[0]
@@ -145,6 +173,23 @@ class TestStability:
         low, sure = clustering(s)
         assert (low.records, low.flipped, sure.records, sure.flipped) == (3, 3, 2, 0)
         assert [row[0].id for row in s.examples] == ["b", "d", "e"]  # kept flips on includes first
+        assert (s.cautious.successes, s.includes_cautious.successes) == (0, 0)
+
+    def test_confidence_alone_can_change_what_the_cautious_filter_drops(self):
+        run1 = [
+            p("a", "include", "exclude", 5),
+            p("b", "exclude", "exclude", 5),
+            p("c", "exclude", "exclude", 5),
+        ]
+        run2 = [
+            p("a", "include", "exclude", 4),
+            p("b", "exclude", "exclude", 4),
+            p("c", "exclude", "exclude", 5),
+        ]
+        s = stability([run1, run2])
+        assert s.decision.successes == 0  # not a flip: the decision never changed
+        assert (s.cautious.successes, s.cautious.total) == (2, 3)
+        assert (s.includes_cautious.successes, s.includes_cautious.total) == (1, 1)
 
     def test_needs_two_runs_with_shared_records(self):
         with pytest.raises(ValueError):

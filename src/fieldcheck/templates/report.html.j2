@@ -130,7 +130,8 @@
   most likely include first, and stopped once 95% of your team's includes were found, this is the share of reading
   saved, minus the 5% that reading in random order would save. Claude's scores have only a few levels, so many
   records tie; the figure reads each tied group in random order, and the worst case reads every irrelevant record in
-  a tie first. In real use nobody knows when 95% has been reached.</span></p>
+  a tie first. In real use nobody knows when 95% has been reached. It isn't comparable with WSS@95 from active-learning
+  tools such as ASReview, which rank records differently.</span></p>
 {% if d.finals %}
 <p><strong>Records in the final review:</strong> {{ d.finals.total }} of the scored records made it through full-text
   screening into the final review. Missing one of these matters most: it would change what the review found.

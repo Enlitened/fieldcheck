@@ -45,7 +45,8 @@ td.best { font-weight: 650; }
 
 <h2>In short</h2>
 <p>For each review: the most trusting way of working any model's evidence supports, and the cheapest model that got there.
-  The same rules as the per-run reports apply, so "provisional" and "not yet shown" mean what they mean there.</p>
+  The same rules as the per-run reports apply, so "provisional" and "not yet shown" mean what they mean there. Picking the
+  best of three models favours a lucky result, so read a verdict only one model reached as weaker (see Limitations).</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Review</th><th>Best verdict reached</th><th>Cheapest model that reached it</th><th>Also reached by</th></tr></thead>
   <tbody>
@@ -129,8 +130,29 @@ td.best { font-weight: 650; }
       <td class="num">{{ pooled.p_value|p_value }}</td></tr>
   </tbody>
 </table></div>
+<p class="small">Over all reviews, {{ pooled.model_b|model }} kept {{ pooled.difference()|points }} of the includes,
+  compared with {{ pooled.model_a|model }}.</p>
 {% endfor %}
-<p class="small">Five reviews and three model pairs make many tests. Read single-review p-values as a guide, not proof.</p>
+{% if c.cautious_pairs %}
+<h3>Under the cautious filter</h3>
+<p>The same comparison when only excludes at confidence 5 are dropped. This is the rule behind every "drop records unread"
+  result here, so a difference in confidence matters as much as a difference in decision.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Models (A against B)</th><th>Includes</th><th>Only A kept</th><th>Only B kept</th><th>McNemar</th>
+    <th>B minus A</th></tr></thead>
+  <tbody>
+  {% for p in c.cautious_pairs %}
+    <tr><td>{{ p.model_a|model }} against {{ p.model_b|model }}</td><td class="num">{{ p.records }}</td>
+      <td class="num">{{ p.only_a }}</td><td class="num">{{ p.only_b }}</td><td class="num">{{ p.p_value|p_value }}</td>
+      <td class="num">{{ p.difference()|points }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+<p class="small">Five reviews, three model pairs and two rules make many tests. Read single-review p-values as a guide, not
+  proof. Pooling adds up records across reviews; each record is still compared with itself, so the test stays valid, but
+  the pooled difference is weighted towards the reviews with the most includes. The difference's interval is the usual
+  approximate one for paired proportions.</p>
 
 <h2>Why Claude missed includes</h2>
 {% if not c.codes %}
@@ -207,15 +229,18 @@ td.best { font-weight: 650; }
 {% else %}
 <p>A fixed 10% of each test split (chosen by label, the same records for every model) was scored again. With the main run,
   each record has {{ (c.stability.values()|first)[0].runs }} answers. A record "flips" when its answers differ. Changes in
-  confidence alone don't count.</p>
+  confidence alone don't count as flips, but they can still change what the cautious filter drops, so that is shown too.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Model</th><th>Records</th><th>Any change of answer</th><th>Changed whether it is kept</th>
-    <th>Includes whose "kept" changed</th><th>Flips: unsure or not fully confident</th><th>Flips: confidence 5</th></tr></thead>
+    <th>Includes whose "kept" changed</th><th>Changed whether the cautious filter drops it</th><th>Includes: same</th>
+    <th>Flips: unsure or not fully confident</th><th>Flips: confidence 5</th></tr></thead>
   <tbody>
   {% for m, (s, covered) in c.stability.items() %}{% set low, sure = clustering[m] %}
     <tr><td>{{ m|model }}</td><td class="num">{{ s.decision.total }}</td>
       <td class="num">{{ s.decision|est }}</td><td class="num">{{ s.kept|est }}</td>
       <td class="num">{{ s.includes_kept.successes }} of {{ s.includes_kept.total }}</td>
+      <td class="num">{{ s.cautious|est }}</td>
+      <td class="num">{{ s.includes_cautious.successes }} of {{ s.includes_cautious.total }}</td>
       <td class="num">{{ low.flipped }} of {{ low.records }}</td><td class="num">{{ sure.flipped }} of {{ sure.records }}</td></tr>
   {% endfor %}
   </tbody>
@@ -243,9 +268,23 @@ td.best { font-weight: 650; }
     so differences of a few records are within chance.</li>
   <li><strong>One prompt, one effort level.</strong> The prompt was tuned on dev splits with Claude Haiku 5.5 and frozen. A prompt tuned on
     another model might do better with it. Effort was medium for every model.</li>
-  <li><strong>Public reviews.</strong> All five reviews are public, so any model may have seen them in training.</li>
-  <li><strong>The team's labels are the reference.</strong> They are one team's title-and-abstract decisions, without a second screener's labels.
-    Some "misses" may be label questions; the failure taxonomy counts those it can see.</li>
+  <li><strong>Public reviews.</strong> All five reviews are public, so any model may have seen them in training. That would
+    make recall look better than on new work, most of all for the studies that reached the final reviews, which the
+    published papers cite.</li>
+  <li><strong>The team's labels are the reference.</strong> There is one title-and-abstract decision per record. Two screeners
+    reached it in four reviews (with different rules for settling disagreements) and mostly one in Butink_2023, and no review
+    has a separate second screener's labels to compare people with each other. Some "misses" may be label questions; the
+    failure taxonomy counts those it can see.</li>
+  <li><strong>Choosing the best result.</strong> "Best verdict reached" takes the most trusting verdict of three models, and every
+    verdict is one of many checks against a bar. Each check alone has about a 1 in 40 chance of passing by luck at the bar,
+    but across this many checks a lucky pass somewhere is far more likely. A verdict reached by one model on one review
+    needs repeating on new records.</li>
+  <li><strong>Intervals cover records, not reviews.</strong> Each interval says how far the figure could move on more records like
+    this review's. It doesn't cover a new search or a new review. Recall differs between reviews, so the pooled figures are a
+    summary, not an estimate for reviews in general.</li>
+  <li><strong>WSS@95 isn't comparable to published benchmarks.</strong> Here it ranks one zero-shot answer per record, with
+    few distinct scores and many ties, and the best possible value depends on how common includes are. Benchmarks such as
+    ASReview's simulate active learning, which is a different method.</li>
   <li><strong>Costs are estimates</strong> from token counts and list prices (<a href="{{ prices_source }}">{{ prices_source }}</a>), at Message Batches' half price.</li>
 </ul>
 

@@ -28,6 +28,7 @@ from fieldcheck.compare import (
     best_verdict,
     clustering,
     kept,
+    kept_cautious,
     output_tokens_per_item,
     paired,
     pool,
@@ -130,6 +131,7 @@ class Comparison:
     misses: dict[tuple[str, str], list[Prediction]]
     redacted: bool
     second_pass: Agreement | None = None
+    cautious_pairs: list[Paired] = field(default_factory=list)  # pooled, under the cautious filter's rule
     notes: list[str] = field(default_factory=list)
     generated: str = ""
 
@@ -269,15 +271,14 @@ def build_comparison(
             )
         )
 
-    pairs = []
+    pairs, cautious_pairs = [], []
     for a, b in combinations(models, 2):
-        per = [
-            (r, paired(results[(r, a)].data.preds, results[(r, b)].data.preds, a, b))
-            for r in reviews
-            if (r, a) in results and (r, b) in results
-        ]
+        both = [r for r in reviews if (r, a) in results and (r, b) in results]
+        per = [(r, paired(results[(r, a)].data.preds, results[(r, b)].data.preds, a, b)) for r in both]
         if per:
             pairs.append((pool([p for _, p in per]), per))
+            preds = [(results[(r, a)].data.preds, results[(r, b)].data.preds) for r in both]
+            cautious_pairs.append(pool([paired(pa, pb, a, b, keep=kept_cautious) for pa, pb in preds]))
 
     flips: dict[str, tuple[Stability, list[str]]] = {}
     for m in models:
@@ -330,6 +331,7 @@ def build_comparison(
         results=results,
         totals=totals,
         pairs=pairs,
+        cautious_pairs=cautious_pairs,
         stability=flips,
         codes=codes,
         coverage=cov,
@@ -459,11 +461,18 @@ def _p_value(p: float) -> str:
     return f"p = {p:.3f}" if p < 0.01 else f"p = {p:.2f}"
 
 
+def _points(diff: tuple[float, float, float]) -> str:
+    """A paired difference in percentage points: ``"+1.6 points (95% CI −1.0 to +4.2)"``."""
+    d, lo, hi = (f"{x * 100:+.1f}".replace("-", "−") for x in diff)
+    return f"{d} points (95% CI {lo} to {hi})"
+
+
 def render_comparison(c: Comparison) -> str:
     env = _environment()
     env.filters.update(
         p_value=_p_value,
         model=model_label,
+        points=_points,
         near=lambda e, bar: estimate_text(e, _digits_near(e, bar)),
     )
     template = env.get_template("compare.html.j2")
