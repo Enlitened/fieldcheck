@@ -1,6 +1,6 @@
 # fieldcheck — "Can we trust it?" eval kit for researchers
 
-*Spec v0.3, 2026-11-30. Sections marked (planned) aren't built yet.*
+*Spec v0.4, 2026-12-01. Sections marked (planned) aren't built yet.*
 
 ## 1. One-line pitch
 
@@ -87,8 +87,10 @@ Stability runs are kept apart from the headline results. A different model scori
 - Local-first: data stays on the researcher's machine except for API calls.
 - The report includes a "what left your machine" section: endpoint, model, item count, and a pointer to the org's data retention terms.
 - (planned) PII preflight (regex plus optional Claude pass on a sample) warns before sending.
-- Config flag for `inference_geo` where the partner needs data to stay in a particular region.
-- A `GOVERNANCE.md` template the researcher can hand to their ethics or IT office.
+- Config flag for `inference_geo` where the partner needs data to stay in a particular region. Today Anthropic's API offers `global` or `us` only, and stores data at rest in the US.
+- Message Batches (the default) are kept by Anthropic for up to 29 days and aren't covered by zero data retention; `mode: sync` is, at twice the price.
+- [`docs/GOVERNANCE.md`](GOVERNANCE.md): a template the researcher can hand to their ethics, IT or privacy office or procurement team, with the cross-border rules for Australia, New Zealand, Singapore and other Asia-Pacific countries, each linked to its official source and dated. Built in M6.
+- `fieldcheck governance RUN_FOLDER` (`governance.py`, pure and offline) prints a run's facts for section 7 of the template: model, endpoint, region, records and fields sent, with the commands to delete its batches.
 
 ## 7. Metrics
 
@@ -174,17 +176,18 @@ Single HTML file, readable by a program lead in 3 minutes. Self-contained (no ex
 ## 11. Architecture
 
 - Python ≥3.12, packaged with **uv** and a committed `uv.lock`; official `anthropic` SDK.
-- Modules: `items` (load and validate), `splits`, `config`, `pricing`, `screening` (prompt and answer format), `runner` (preflight, batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `assess` (the report's statistics, pure), `verdict` (operating-mode logic, pure), `report` (Jinja → single HTML), `compare` (paired McNemar tests, flip rates and which model suffices, pure), `taxonomy` (failure codes: load, validate, check coverage, pure) and `comparison` (`fieldcheck compare`: the cross-model page, rebuilt offline from run folders).
+- Modules: `items` (load and validate), `splits`, `config`, `pricing`, `screening` (prompt and answer format), `runner` (preflight, batches, caching, retries, refusal handling), `metrics` (pure functions, fully unit-tested), `assess` (the report's statistics, pure), `verdict` (operating-mode logic, pure), `report` (Jinja → single HTML), `compare` (paired McNemar tests, flip rates and which model suffices, pure), `taxonomy` (failure codes: load, validate, check coverage, pure), `governance` (a run's data-handling facts for the governance template, pure) and `comparison` (`fieldcheck compare`: the cross-model page, rebuilt offline from run folders).
 - (planned) Task types as plugins (`ScreeningTask`, later `CodingTask`, `ExtractionTask`) sharing the runner and report. Today the screening task is built in.
-- Entry points: `fieldcheck validate`, `fieldcheck run config.yaml`, `fieldcheck report RUN_FOLDER`; a worked example notebook later.
+- Entry points: `fieldcheck validate`, `fieldcheck run config.yaml`, `fieldcheck report RUN_FOLDER`, `fieldcheck governance RUN_FOLDER`; a worked example notebook later.
 - Tests: metrics checked against hand-computed fixtures; runner tested with a recorded or fake client, so CI makes no live calls.
 - Every run writes `runs/<timestamp>/` with config, raw responses, predictions.csv and report.html, so it can be reproduced and audited.
 
 ## 12. Reusable assets
 
 - `templates/screening/`, `templates/qual-coding/`: config, criteria skeleton and governance template that another partner can copy.
-- **Workshop pack:** a 60-minute "Evaluate before you trust" session (slides, a hands-on exercise on a toy dataset, facilitator notes).
-- **Partner one-pager:** what fieldcheck is, what it costs, what data leaves the machine.
+- **Workshop pack** (built in M6, [`workshop/`](../workshop/)): "Measure first: testing AI on your own work", 90 minutes. A timed outline, facilitator notes with answers, three exercises on the committed example runs (read a verdict, find a failure pattern, judge a cost) that need no API key, a handout and a pre-workshop checklist. It replaces the planned 60-minute session; it uses the real case-study runs instead of a toy dataset, and has no slides.
+- **Decision guide** (built in M6, [`docs/DECIDING.md`](DECIDING.md)): one page from the verdict to a decision, for a lean team.
+- **Partner one-pager:** what fieldcheck is, what it costs, what data leaves the machine. [`docs/GOVERNANCE.md`](GOVERNANCE.md) section 1 covers the data part.
 
 ## 13. Milestones
 

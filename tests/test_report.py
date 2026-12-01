@@ -136,6 +136,16 @@ class TestReport:
         assert "<link" not in html and "@import" not in html and "url(" not in html
         assert html.count("<script>") == 1  # only the inline print helper
 
+    def test_what_left_points_to_governance(self, tmp_path):
+        html = report.write_report(make_run(tmp_path, perfect))[0].read_text(encoding="utf-8")
+        text = " ".join(html.split())
+        assert "docs/GOVERNANCE.md" in text and "fieldcheck governance" in text
+        assert "up to 29 days" in text  # the default batch mode
+        (tmp_path / "s").mkdir()
+        sync_run = make_run(tmp_path / "s", perfect, mode="sync")
+        sync = report.write_report(sync_run)[0].read_text(encoding="utf-8")
+        assert "up to 29 days" not in sync
+
     def test_no_home_folder_in_report(self, tmp_path, monkeypatch):
         monkeypatch.setattr(report.Path, "home", classmethod(lambda cls: tmp_path))
         html = report.write_report(make_run(tmp_path, perfect))[0].read_text(encoding="utf-8")

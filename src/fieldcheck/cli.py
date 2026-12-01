@@ -276,6 +276,20 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+@_friendly
+def cmd_governance(args: argparse.Namespace) -> int:
+    from fieldcheck import governance
+
+    text = governance.render_markdown(governance.load_facts(args.run_folder))
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        print(f"Wrote {args.out}. Paste it into section 7 of docs/GOVERNANCE.md.")
+    else:
+        print(text, end="")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fieldcheck",
@@ -354,6 +368,13 @@ def build_parser() -> argparse.ArgumentParser:
     exp.add_argument("run_folder")
     exp.add_argument("out", help="a new folder for the copy")
     exp.set_defaults(func=cmd_export)
+
+    gov = sub.add_parser(
+        "governance", help="print what a run sent, where, and how to delete it, for docs/GOVERNANCE.md"
+    )
+    gov.add_argument("run_folder", help="a run folder or an exported copy")
+    gov.add_argument("--out", help="write the Markdown to this file instead of printing it")
+    gov.set_defaults(func=cmd_governance)
 
     data = sub.add_parser("data", help="prepare public datasets for case studies")
     data_sub = data.add_subparsers(dest="source", required=True)

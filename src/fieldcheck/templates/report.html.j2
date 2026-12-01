@@ -302,7 +302,10 @@
   <dt>Processing region</dt><dd>{{ w.inference_geo }}</dd>
 </dl>
 <p class="small">How long the API provider keeps what was sent depends on your organisation's agreement with them.
-  Check it, or ask your IT or ethics office, before sending data that isn't public.</p>
+  {% if d.cfg.mode == "batch" %}This run used Message Batches, which Anthropic keeps for up to 29 days unless you delete
+  them. {% endif %}Check the agreement, or ask your IT or ethics office, before sending data that isn't public. The
+  <a href="https://github.com/Enlitened/fieldcheck/blob/main/docs/GOVERNANCE.md">governance template</a> sets out what to
+  check, and <code>fieldcheck governance {{ d.run_display }}</code> prints this run's facts for it.</p>
 
 <h2>Appendix: how to reproduce this run</h2>
 <dl class="kv">

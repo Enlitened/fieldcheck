@@ -173,7 +173,15 @@ Every metric is a pure function in [`metrics.py`](src/fieldcheck/metrics.py), te
 
 ## Data handling
 
-Your data stays on your machine except for the API calls themselves, and those carry only the text column, with the instructions and your criteria. Every run's `summary.json` records what was sent and where, and the report has a "what left your machine" section. A governance template you can hand to an ethics or IT office is planned.
+Your data stays on your machine except for the API calls themselves, and those carry only the text column, with the instructions and your criteria. Every run's `summary.json` records what was sent and where, and the report has a "what left your machine" section. By default a run uses Message Batches, which Anthropic keeps for up to 29 days unless you delete them, and which a zero data retention agreement doesn't cover; `mode: sync` sends direct calls instead, at twice the price.
+
+- [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md) is a template to hand to an ethics, IT or privacy office, or a procurement team: what is sent and kept, regions, who can see it, how to stop and delete, the cross-border rules in Australia, New Zealand, Singapore and other Asia-Pacific countries, then procurement notes. It isn't legal advice; every claim links its source.
+- `fieldcheck governance RUN_FOLDER` prints a run's facts for the template, offline: model, endpoint, region, records and fields sent, with the commands to delete its batches.
+
+## Deciding, and teaching others
+
+- [`docs/DECIDING.md`](docs/DECIDING.md): one page from "should we use Claude for screening?" to a decision. What each verdict lets a team do, what to check first, when to stop, and what it costs.
+- [`workshop/`](workshop/): "Measure first: testing AI on your own work", a 90-minute session for nonprofit and research teams, with a timed outline, facilitator notes, three exercises that run offline on the committed examples (no API key), a handout and a checklist.
 
 ## Independence and interests
 
@@ -190,7 +198,7 @@ Questions, corrections and offers to help are welcome as [GitHub issues](../../i
 | M3 | Single-file HTML report with verdict; first held-out results | ✅ |
 | M4 | Haiku / Sonnet / Opus comparison, failure taxonomy, stability | ✅ |
 | M5 | Post-cutoff fresh review (contamination check), dual-screened baseline, a person's check of the failure codes | |
-| M6 | Write-up, demo video, workshop pack, one real researcher's run | |
+| M6 | Write-up, demo video, workshop pack, one real researcher's run | Workshop pack, decision guide and governance template ✅; the rest to come |
 
 Full design: [`docs/SPEC.md`](docs/SPEC.md). If you can help with M5 or M6, see [`docs/OUTREACH.md`](docs/OUTREACH.md).
 
