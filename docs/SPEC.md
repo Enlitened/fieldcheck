@@ -128,7 +128,7 @@ Ground-truth errors get their own type. In screening datasets, some "Claude erro
 
 Single HTML file, readable by a program lead in 3 minutes. Self-contained (no external requests), prints cleanly, light and dark. Built in M3: `fieldcheck report RUN_FOLDER`.
 
-1. **Verdict card:** for example, *"Suitable as a cautious filter: Claude drops only the records it excludes with full confidence, and a person screens the rest. That spares 60% of the reading. Not suitable as the sole screener: with all its excludes dropped, recall was 93% (89–96%), below your 95% target."*
+1. **Verdict card:** for example, *"Suitable as a cautious filter: Claude drops only the records it excludes with full confidence, and a person screens the rest. That spares 60% of the reading. Not yet shown as the sole screener: with all its excludes dropped, recall was 93% (89–96%), so the low end misses your 95% target but the high end doesn't."* ("Not suitable" as the sole screener only when even the high end misses.)
    Verdict logic (`verdict.py`, pure and tested) weighs three ways of working, each on recall (the low end of its two-sided 95% Wilson interval, in effect 97.5% one-sided confidence) **and** how many of the team's excludes Claude rules out, and names the most trusting one that clears both bars:
    - sole screener: Claude's decisions stand; a person reads unsure and unanswered records. Bar: the recall target (default 95%; `recall_target` in the config or `--recall-target`).
    - cautious filter: Claude drops only excludes at confidence 5; a person screens the rest. Bar: the recall target. The confidence level is fixed in advance, not tuned on the scored records (though it was chosen after seeing the first dev run).

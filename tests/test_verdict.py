@@ -208,6 +208,13 @@ class TestDecide:
         assert v.mode == CAUTIOUS
         assert v.headline.startswith("Suitable as a cautious filter")
         assert "spares a person 60% of the reading" in v.headline
+        # Sole's high end (98.4%) reaches 95%, so it isn't shown either way, not unsuitable.
+        assert "Not yet shown as the sole screener" in v.headline
+
+    def test_cautious_filter_sole_not_suitable_when_high_end_misses(self):
+        # Sole: 85 of 100, high end 90.7%, under 95% even at the top. Cautious: 100 of 100.
+        v = decide(evidence(sole=(85, 800), cautious=(100, 600)))
+        assert v.mode == CAUTIOUS
         assert "Not suitable as the sole screener" in v.headline
 
     def test_second_screener(self):

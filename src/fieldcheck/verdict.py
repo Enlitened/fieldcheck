@@ -570,9 +570,16 @@ def _passed_headline(ev: Evidence, policy: Policy, way: str) -> str:
             "Suitable as a cautious filter. Claude drops only the records it excludes with full confidence, "
             "and a person screens the rest"
         )
+        sole = ev.option(SOLE)
+        # Symmetric with "not suitable" overall: only when even the high end misses the target,
+        # or too few excludes are ruled out. Otherwise the data can't tell either way.
+        could = _at_least(sole.recall.high, policy.recall_target) and _at_least(
+            sole.screen_out, policy.min_screen_out
+        )
+        sole_word = "Not yet shown as the sole screener" if could else "Not suitable as the sole screener"
         tail = (
-            f"That spares a person {pct(o.saving)} of the reading. Not suitable as the sole screener: "
-            f"with all its excludes dropped, it kept {kept_text(ev.option(SOLE).recall)}."
+            f"That spares a person {pct(o.saving)} of the reading. {sole_word}: "
+            f"with all its excludes dropped, it kept {kept_text(sole.recall)}."
         )
     else:
         head = (
