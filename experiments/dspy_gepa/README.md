@@ -36,3 +36,22 @@ Estimated at about $12 in all, with a hard cap of $20 across the phases (`--cap`
 Passing means "worth testing", not "better". Validation picks the winner, so its score is flattering, and the check has only 29 includes. The choice of reviews also used the failure codes, which come from the test splits. The existing test splits have been scored and studied, so they can't settle it either.
 
 A real claim needs new reviews, with v2 and the new prompt scored once on the same records. That means choosing reviews and writing their criteria files from the papers before anything is run. The gain would be a few includes in every hundred, so plan for about 300 includes, as in the five-review comparison.
+
+## Baseline result (2026-12-23)
+
+Prompt v2 on Opus 5.5, $1.73, every record answered:
+
+| Records | Includes kept | Excludes ruled out |
+|---|---|---|
+| train | 35/41 | 35/41 |
+| validation | 36/42 | 40/42 |
+| check (Mejean_2024) | 23/29 | 50/58 |
+
+12 includes were missed in the search data, so rule 1 allows `optimize`. It has not been run.
+
+Claude (Opus 5.6) then read those 12 misses against the criteria. This was one reading, made
+after the rules were set, and it is not part of them. In 7 the label appears to contradict the
+written criteria: W2012174225, W2005681102, W2162147021, W2617490918, W2071909735 (Butink_2023),
+W3168109962 (Sanchez-Gomez_2024) and W2514562079 (Filges_2018). The other 5 are arguable:
+W1979351102, W1974566083, W2536042301, W2780693429 and W2253027725. The 6 misses in the check
+data were left unread, so that it stays unseen.
