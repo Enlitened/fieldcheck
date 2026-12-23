@@ -110,6 +110,14 @@ class TestKappa:
             m.cohen_kappa, a, b, 200, seed=7
         )
 
+    def test_bootstrap_draws_never_change(self):
+        # Published reports quote these intervals: a faster way to draw must give the same ones.
+        a, b = [I, E, I, E, E] * 4, [I, E, E, E, I] * 4
+        assert m.bootstrap_interval(m.cohen_kappa, a, b, 200, seed=7) == (
+            -0.23711340206185566,
+            0.5652173913043479,
+        )
+
 
 class TestWss:
     def test_worked_example(self):

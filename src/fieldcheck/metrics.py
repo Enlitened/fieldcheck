@@ -159,10 +159,17 @@ def bootstrap_interval(
     n = len(a)
     if n == 0:
         return (math.nan, math.nan)
-    rng = random.Random(seed)
+    # rng.randrange(n) written out, because millions of calls to it were most of a report's
+    # build time. It draws the same numbers, so published intervals don't move.
+    getrandbits = random.Random(seed).getrandbits
+    bits = n.bit_length()
     values = []
     for _ in range(iterations):
-        idx = [rng.randrange(n) for _ in range(n)]
+        idx = []
+        while len(idx) < n:
+            i = getrandbits(bits)
+            if i < n:
+                idx.append(i)
         v = statistic([a[i] for i in idx], [b[i] for i in idx])
         if not math.isnan(v):
             values.append(v)
