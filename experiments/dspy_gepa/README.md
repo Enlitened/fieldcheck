@@ -1,0 +1,38 @@
+# Experiment: can DSPy tune the screening prompt for Opus?
+
+**Status (23 December 2026): built and tested offline. Not run: no results yet.**
+
+Prompt v2 was tuned by hand on Haiku, then used unchanged for Sonnet and Opus. Opus kept the fewest of the teams' includes (317 of 372), and 23 of its 55 misses were coded as a stricter reading than the team's. This experiment asks whether [DSPy](https://dspy.ai)'s GEPA optimizer can find guidance that fixes that without keeping too much.
+
+```sh
+uv sync --group data --group optimize
+uv run fieldcheck data synergy                    # the public records
+alias gepa='uv run --group optimize python experiments/dspy_gepa/optimize.py'
+gepa plan               # sends nothing: the data, the estimate
+gepa baseline --yes     # prompt v2 on the experiment's records
+gepa optimize --yes     # the search
+gepa check --yes        # the new prompt against v2, and the rule below
+```
+
+Estimated at about $12 in all, with a hard cap of $20 across the phases (`--cap`). Answers are saved in `runs/dspy-gepa/` (git-ignored) and never paid for twice. The cap can't see a request that was billed but timed out and was sent again.
+
+## Design
+
+- **DSPy only drives the search.** fieldcheck's runner builds every request, so a prompt is scored as a real run would send it. DSPy is in the `optimize` dependency group; the package doesn't need it. A winning prompt would be added to `screening.py` as plain text.
+- **Only the answering guidance changes.** The task, the team's criteria, the answer format and the warning about instructions inside records are fixed. The starting point is v2, character for character.
+- **Dev records only.** Butink_2023, Filges_2018 and Sanchez-Gomez_2024 are split into training and validation halves, with one exclude per include. Mejean_2024 is held out of the search as a check that the guidance carries over to a review it wasn't tuned on.
+- **van_der_Valk_2021 is left out.** All 27 coded misses there are possible label errors, so a search would learn that team's unwritten rule.
+- **Scoring:** losing an include costs 1 and keeping an exclude costs 0.5. "Unsure" counts as kept.
+- **Claude Opus 5.5 screens**, to match the published results. Claude Opus 5.6 rewrites the guidance. It needs 30-day data retention; only public records are sent.
+
+## Rules set before any result
+
+1. After `baseline`: stop if v2 missed fewer than 8 includes in the training and validation records. There would be too little to learn from.
+2. After `check`: take the new prompt further only if it keeps at least 3 more includes net across validation and check, keeps no fewer on Mejean_2024, rules out at most 5 percentage points fewer of Mejean_2024's excludes, and every record got an answer.
+3. Read the prompt. Reject it if it names anything specific to a review.
+
+## What it can't show
+
+Passing means "worth testing", not "better". Validation picks the winner, so its score is flattering, and the check has only 29 includes. The choice of reviews also used the failure codes, which come from the test splits. The existing test splits have been scored and studied, so they can't settle it either.
+
+A real claim needs new reviews, with v2 and the new prompt scored once on the same records. That means choosing reviews and writing their criteria files from the papers before anything is run. The gain would be a few includes in every hundred, so plan for about 300 includes, as in the five-review comparison.

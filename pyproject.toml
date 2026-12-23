@@ -29,6 +29,9 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+optimize = [
+    "dspy==3.5.1",
+]
 
 [tool.ruff]
 line-length = 110
