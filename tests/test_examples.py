@@ -1,5 +1,6 @@
 """The committed example runs rebuild offline, with or without the downloaded records."""
 
+import functools
 import json
 import shutil
 from pathlib import Path
@@ -39,9 +40,15 @@ EXPECTED = {
 STABILITY = EXAMPLES / "stability"  # stability reruns: two per model per review
 
 
+@functools.cache
+def built(name):
+    """A committed run's report data, built once: the tests only read it."""
+    return report.build(EXAMPLES / name)
+
+
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_published_verdicts(name):
-    assert report.build(EXAMPLES / name).verdict.mode == EXPECTED[name]
+    assert built(name).verdict.mode == EXPECTED[name]
 
 
 def test_every_example_is_listed():
@@ -119,6 +126,6 @@ def test_results_table(capsys):
 def test_published_table_matches_the_runs():
     """Every row in examples/README.md's results table is what `fieldcheck table` prints now."""
     published = (EXAMPLES / "README.md").read_text(encoding="utf-8")
-    rows = report.markdown_table([report.table_row(report.build(EXAMPLES / n)) for n in sorted(EXPECTED)])
+    rows = report.markdown_table([report.table_row(built(n)) for n in sorted(EXPECTED)])
     for line in rows.splitlines()[2:]:
         assert line in published, line
