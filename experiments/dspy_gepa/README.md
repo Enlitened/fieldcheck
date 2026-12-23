@@ -66,3 +66,18 @@ written before any Opus 5.6 answer:
 - Excludes ruled out may fall by at most 5 percentage points over all records.
 - 112 includes can only show a large difference. A clear gain means "worth running on the full
   test splits", not "better".
+
+### Result (2026-12-23)
+
+Every record answered; $1.54 for Opus 5.6.
+
+| Model | Includes kept | Excludes ruled out | Unsure |
+|---|---|---|---|
+| Opus 5.5 | 94/112 | 125/141 | 41 |
+| Opus 5.6 | 98/112 | 116/141 | 50 |
+
+**Fails the rule above**: excludes ruled out fell by 6.4 points (at most 5 allowed). Opus 5.6 kept
+4 includes that 5.5 lost and lost none that 5.5 kept (exact McNemar p = 0.13). It kept 2 of the 5
+arguable misses and 1 of the 7 suspect labels; the fourth was in the check data. It also kept 10
+excludes that 5.5 ruled out, against 1 the other way (p = 0.01). So it looks more lenient, and
+this sample doesn't show that it screens better. Each model was run once, at medium effort.
