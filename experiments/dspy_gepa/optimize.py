@@ -4,7 +4,9 @@
     uv run --group optimize python experiments/dspy_gepa/optimize.py baseline --yes
     uv run --group optimize python experiments/dspy_gepa/optimize.py optimize --yes
     uv run --group optimize python experiments/dspy_gepa/optimize.py check --yes
+    uv run --group optimize python experiments/dspy_gepa/optimize.py compare --yes
 
+``compare`` is a side question: prompt v2 unchanged, on Opus 5.6 instead of 5.5.
 ``plan`` sends nothing. The others spend money, and refuse to start without ``--yes``.
 See README.md beside this file for the design and the rules for reading the result.
 
@@ -45,6 +47,17 @@ REFLECT_MODEL = "claude-opus-5-6"  # rewrites the prompt; never screens a record
 REFLECT_PRICED_AS = "claude-opus-5-5"  # same list price (checked 2026-12-23)
 
 SEARCH_REVIEWS = ("Butink_2023", "Filges_2018", "Sanchez-Gomez_2024")
+COMPARE_MODEL = "claude-opus-5-6"  # `compare` only
+COMPARE_PRICED_AS = "claude-opus-5-5"  # same list price (checked 2026-12-23)
+
+# The 12 includes Opus 5.5 missed in the search data, as read before Opus 5.6 screened any.
+SUSPECT_LABELS = {"W2012174225", "W2005681102", "W2162147021", "W2617490918"} | {
+    "W2071909735",
+    "W3168109962",
+    "W2514562079",
+}
+ARGUABLE = {"W1979351102", "W1974566083", "W2536042301", "W2780693429", "W2253027725"}
+
 CHECK_REVIEW = "Mejean_2024"  # never seen by the search: does the prompt carry over?
 # van_der_Valk_2021 is left out: all of its coded misses, by every model, are possible label
 # errors, so a search would learn that team's unwritten rule rather than how to screen.
@@ -218,12 +231,15 @@ class Api:
 
 
 class Screener:
-    def __init__(self, api: Api, data: Data):
-        self.api, self.data = api, data
+    def __init__(self, api: Api, data: Data, model: str = SCREEN_MODEL, priced_as: str = SCREEN_MODEL):
+        self.api, self.data, self.model, self.priced_as = api, data, model, priced_as
 
     def answer(self, guidance: str, review: str, text: str) -> ScreeningAnswer:
         params = build_params(self.data.configs[review], assemble(self.data.criteria[review], guidance), text)
-        message = self.api.call(params, SCREEN_MODEL)
+        # Swapped here because fieldcheck itself doesn't offer COMPARE_MODEL: it needs 30-day
+        # data retention (docs/GOVERNANCE.md). These records are all public.
+        params["model"] = self.model
+        message = self.api.call(params, self.priced_as)
         outcome = interpret({"result": {"type": "succeeded", "message": message}})
         if outcome.answer is None:
             raise ValueError(f"no usable answer ({outcome.status}: {outcome.detail})")
@@ -442,6 +458,30 @@ def training_mix(train: list[Record], decisions: dict[str, str]) -> list[Record]
     return _ranked(wrong + _ranked(right, "mix")[: max(len(wrong), MINIBATCH)], "order")
 
 
+def describe_comparison(records: list[Record], old: dict[str, str], new: dict[str, str]) -> str:
+    """Prompt v2 on both models, on the same records: totals, then every changed outcome."""
+    a, b = summarise(records, old), summarise(records, new)
+
+    def kept(d: dict[str, str], r: Record) -> bool:
+        return d[r.key] in (POSITIVE, UNSURE)
+
+    lines = [show("all, Opus 5.5", a), show("all, Opus 5.6", b)]
+    for label in (POSITIVE, NEGATIVE):
+        rs = [r for r in records if r.label == label]
+        gained = [r.key for r in rs if kept(new, r) and not kept(old, r)]
+        lost = [r.key for r in rs if kept(old, r) and not kept(new, r)]
+        lines += [
+            f"{label}s kept only by 5.6 ({len(gained)}): {', '.join(gained) or '-'}",
+            f"{label}s kept only by 5.5 ({len(lost)}): {', '.join(lost) or '-'}",
+        ]
+    for name, ids in (("arguable misses", ARGUABLE), ("suspect labels", SUSPECT_LABELS)):
+        rs = [r for r in records if r.item_id in ids]
+        lines.append(f"{name} that 5.6 kept: {sum(kept(new, r) for r in rs)}/{len(rs)}")
+    drop = a["ruled_out"] / max(1, a["excludes"]) - b["ruled_out"] / max(1, b["excludes"])
+    lines.append(f"excludes ruled out fell by {drop:.1%} (at most 5%)")
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- the command line
 
 
@@ -486,7 +526,7 @@ def describe_plan(data: Data) -> str:
 
 def main(argv: list[str] | None = None, client=None, out: Path = OUT) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("phase", choices=("plan", "baseline", "optimize", "check"))
+    p.add_argument("phase", choices=("plan", "baseline", "optimize", "check", "compare"))
     p.add_argument("--yes", action="store_true", help="agree to spend money, up to the cap")
     p.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="total USD over all phases")
     args = p.parse_args(argv)
@@ -511,6 +551,14 @@ def main(argv: list[str] | None = None, client=None, out: Path = OUT) -> int:
             misses = s["includes"] - s["kept"]
             verdict = "enough to go on" if misses >= MIN_MISSES else "too few to learn from: stop here"
             print(f"\n{misses} includes missed in the search data (needs {MIN_MISSES}): {verdict}.")
+        elif args.phase == "compare":
+            everything = data.train + data.val + data.check
+            other = Screener(api, data, COMPARE_MODEL, COMPARE_PRICED_AS)
+            new = other.decisions(SEED_GUIDANCE, everything)
+            for name, records in (("train", data.train), ("validation", data.val), ("check", data.check)):
+                print(show(f"{name}, Opus 5.5", summarise(records, old)))
+                print(show(f"{name}, Opus 5.6", summarise(records, new)))
+            print(describe_comparison(everything, old, new))
         elif args.phase == "optimize":
             mix = training_mix(data.train, old)
             best, candidates = search(screener, Proposer(api, data.criteria), mix, data.val, out / "gepa")

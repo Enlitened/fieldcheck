@@ -185,3 +185,16 @@ def test_a_search_cut_short_by_api_errors_is_marked_unusable(cases, tmp_path, ca
     assert "INCOMPLETE" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="incomplete"):
         ex.main(["check", "--yes"], client=fake, out=out)
+
+
+def test_compare_changes_only_the_model(cases, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ex, "REFLECT_MODEL", "unused")  # the same model as COMPARE_MODEL
+    fake = FakeClaude()
+    assert ex.main(["compare", "--yes"], client=fake, out=tmp_path / "out") == 0
+    by_model = {}
+    for params in fake.screened:
+        rest = {k: v for k, v in params.items() if k != "model"}
+        by_model.setdefault(params["model"], []).append(json.dumps(rest, sort_keys=True))
+    assert set(by_model) == {ex.SCREEN_MODEL, ex.COMPARE_MODEL}
+    assert sorted(by_model[ex.SCREEN_MODEL]) == sorted(by_model[ex.COMPARE_MODEL])
+    assert "excludes ruled out fell by 0.0%" in capsys.readouterr().out

@@ -55,3 +55,14 @@ written criteria: W2012174225, W2005681102, W2162147021, W2617490918, W207190973
 W3168109962 (Sanchez-Gomez_2024) and W2514562079 (Filges_2018). The other 5 are arguable:
 W1979351102, W1974566083, W2536042301, W2780693429 and W2253027725. The 6 misses in the check
 data were left unread, so that it stays unseen.
+
+## Side question: Opus 5.6 as the screener
+
+`compare` runs prompt v2, unchanged, on Opus 5.6 over the same 253 records. How it will be read,
+written before any Opus 5.6 answer:
+
+- Keeping the 5 arguable misses counts for it. Keeping the 7 suspect labels doesn't, because those
+  records appear to break the written criteria.
+- Excludes ruled out may fall by at most 5 percentage points over all records.
+- 112 includes can only show a large difference. A clear gain means "worth running on the full
+  test splits", not "better".
