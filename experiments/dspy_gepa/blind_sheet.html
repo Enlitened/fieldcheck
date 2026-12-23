@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screening sheet</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbfa,#17191b);--ink:light-dark(#1d2226,#e6e8e9);--soft:light-dark(#59636b,#a3adb4);--line:light-dark(#d5dadd,#363c41);--panel:light-dark(#eef2f3,#212528);--accent:light-dark(#0b6158,#74c9bc)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:32px 20px 120px}
+h1{font-size:28px;line-height:1.2;margin:0 0 12px}
+h2{font-size:21px;line-height:1.3;margin:56px 0 20px;padding-top:20px;border-top:2px solid var(--ink)}
+h3{font-size:17px;line-height:1.4;margin:0 0 8px}
+.intro{max-width:68ch}
+.part{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:36px;align-items:start}
+aside{position:sticky;top:16px;max-height:calc(100vh - 100px);overflow:auto;background:var(--panel);padding:16px 18px;border-radius:6px;font-size:14px}
+.criteria{white-space:pre-wrap;overflow-wrap:anywhere}
+.record{padding:0 0 28px;margin:0 0 28px;border-bottom:1px solid var(--line)}
+.record p{margin:0 0 16px;max-width:72ch;overflow-wrap:anywhere}
+.record h3 span{color:var(--soft);font-variant-numeric:tabular-nums;margin-right:6px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{font-weight:600;padding:0;margin-bottom:6px}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.choices label{border:1px solid var(--line);border-radius:6px;padding:8px 16px 8px 12px;cursor:pointer}
+.choices label:has(:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+input{accent-color:var(--accent)}
+.why{display:block;color:var(--soft);font-size:14px;max-width:72ch}
+textarea{display:block;width:100%;margin-top:4px;padding:8px 10px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;resize:vertical}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+footer{position:fixed;inset:auto 0 0;background:var(--panel);border-top:1px solid var(--line)}
+footer div{max-width:1160px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
+button{font:inherit;font-weight:600;color:var(--bg);background:var(--accent);border:0;border-radius:6px;padding:8px 16px;cursor:pointer}
+@media(max-width:820px){.part{grid-template-columns:minmax(0,1fr);gap:20px}aside{position:static;max-height:none}}
+</style>
+</head>
+<body>
+<main>
+<header class="intro">
+<h1>Would you keep these records?</h1>
+<p>Here are @@TOTAL@@ records from three published systematic reviews. For each one, decide from the title and abstract whether it should go forward to full-text reading.</p>
+<ul>
+<li>Use the written criteria for that part, even where you would have set them differently.</li>
+<li>Choose <strong>Unsure</strong> if the title and abstract don't settle it.</li>
+<li>Don't look the records up, and don't discuss them until you have finished. There is no expected number of includes or excludes.</li>
+</ul>
+<p>Your answers are saved in this browser as you go. When you finish, download them and send back the file.</p>
+</header>
+@@SECTIONS@@
+</main>
+<footer><div><span id="status" role="status"></span><button id="save" type="button">Download answers</button></div></footer>
+<script>
+const KEY = "fieldcheck-blind-sheet-1";
+const records = [...document.querySelectorAll(".record")].map(el => el.dataset.n);
+const picked = n => document.querySelector(`input[name="d${n}"]:checked`)?.value ?? "";
+const reason = n => document.querySelector(`[name="w${n}"]`);
+const status = document.getElementById("status");
+let saved = true;
+function update() {
+  const left = records.filter(n => !picked(n));
+  const progress = left.length ? `${records.length - left.length} of ${records.length} decided` : `All ${records.length} decided`;
+  const next = left.length && left.length <= 5 ? `. Still to do: ${left.join(", ")}` : "";
+  status.textContent = progress + next + (saved ? "" : ". This browser can't save your answers: download them before closing.");
+}
+try {
+  const old = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+  for (const n of records) {
+    const [d, w] = old[n] ?? ["", ""];
+    const input = d && document.querySelector(`input[name="d${n}"][value="${d}"]`);
+    if (input) input.checked = true;
+    reason(n).value = w;
+  }
+} catch { saved = false; }
+document.addEventListener("input", () => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(records.map(n => [n, [picked(n), reason(n).value]]))));
+    saved = true;
+  } catch { saved = false; }
+  update();
+});
+document.getElementById("save").addEventListener("click", () => {
+  const cell = s => `"${s.replaceAll('"', '""')}"`;
+  const rows = records.map(n => [n, picked(n), cell(reason(n).value.trim())].join(","));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([["record,decision,reason", ...rows].join("\r\n") + "\r\n"], {type: "text/csv"}));
+  a.download = "blind-sheet-answers.csv";
+  a.click();
+});
+update();
+</script>
+</body>
+</html>

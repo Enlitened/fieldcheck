@@ -81,3 +81,23 @@ Every record answered; $1.54 for Opus 5.6.
 arguable misses and 1 of the 7 suspect labels; the fourth was in the check data. It also kept 10
 excludes that 5.5 ruled out, against 1 the other way (p = 0.01). So it looks more lenient, and
 this sample doesn't show that it screens better. Each model was run once, at medium effort.
+
+## Blind check of the suspect labels
+
+The 7 suspect labels are one model's reading. `blind_sheet.py make` builds a page on which a
+person judges them again, and `blind_sheet.py score` reads the answers. Neither sends anything.
+
+**Don't open this file, `optimize.py` or `blind_sheet.py` before filling in the sheet.**
+
+The sheet has 24 numbered records in random order within each review: the 7 suspect labels, the 5
+arguable misses, and 12 comparison records (6 includes, 6 excludes) drawn at random from those where
+the team and both Opus models agreed. It shows the text and criteria the models saw, and nothing
+about labels, models or groups.
+
+How it will be read, written before anyone filled it in:
+
+- Usable only if the reader matches the team on at least 10 of the 12 comparison records.
+- A suspect label counts as probably wrong if the reader excludes the record and names a criterion
+  it fails. "Unsure" and "include" count for the team's label.
+- It is one reader's view. The team may have known something the abstract doesn't say, and nothing
+  here changes the published labels or results.
