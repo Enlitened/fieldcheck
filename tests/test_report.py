@@ -124,6 +124,7 @@ class TestReport:
         # no human baseline: say so plainly
         assert "There is no human-vs-human baseline" in text
         assert "Does Claude's confidence mean anything here?" in text and "out of a best possible" in text
+        assert "Show the abstract" in raw and "Abstract 0 &amp; more." in raw  # what a redacted copy drops
         # every limitation, what left the machine, and the appendix
         for phrase in ("seen these records", "What wasn't tested", "https://api.example.test", "Prompt hash"):
             assert phrase in text
@@ -149,7 +150,7 @@ class TestReport:
     def test_no_home_folder_in_report(self, tmp_path, monkeypatch):
         monkeypatch.setattr(report.Path, "home", classmethod(lambda cls: tmp_path))
         html = report.write_report(make_run(tmp_path, perfect))[0].read_text(encoding="utf-8")
-        assert str(tmp_path) not in html
+        assert str(tmp_path) not in html and "~/items.csv" in html
 
     def test_test_split_perfect_run(self, tmp_path):
         _, data = report.write_report(make_run(tmp_path, perfect, split="test"), recall_target=0.5)
@@ -197,13 +198,6 @@ class TestReport:
         (tmp_path / "items.csv").unlink()
         _, data = report.write_report(run)
         assert any("wasn't found" in n for n in data.notes)
-
-    def test_items_file_changed(self, tmp_path):
-        run = make_run(tmp_path, perfect)
-        with open(tmp_path / "items.csv", "a", encoding="utf-8") as fh:
-            fh.write('W99,"Title: new",exclude\n')
-        _, data = report.write_report(run)
-        assert any("has changed" in n for n in data.notes)
 
     def test_not_a_run_folder(self, tmp_path):
         with pytest.raises(ValueError, match="missing config.json"):
@@ -309,22 +303,15 @@ def test_changed_items_file_is_not_used(tmp_path):
     with open(tmp_path / "items.csv", "a", encoding="utf-8") as fh:
         fh.write('W99,"Title: new",exclude,exclude\n')
     _, data = report.write_report(run)
-    assert any("nothing is taken from it" in n for n in data.notes)
+    assert any("has changed since this run, so nothing is taken from it" in n for n in data.notes)
     assert data.texts == {} and data.baseline is None and data.test_positives is None
 
 
-def test_exported_copy_is_redacted_by_default_from_the_cli(tmp_path, capsys):
-    run = make_run(tmp_path, misses_one)
-    out = runner.export_run(run, tmp_path / "copy")
+def test_exported_copy_is_redacted_by_default(tmp_path):
+    out = runner.export_run(make_run(tmp_path, misses_one), tmp_path / "copy")
+    assert report.build(out).redacted and report.build(out, redact=False).redacted is False
     assert cli.main(["report", str(out), "--out", str(tmp_path / "r.html")]) == 0
     assert "<blockquote>" not in (tmp_path / "r.html").read_text(encoding="utf-8")
-
-
-def test_exported_copy_is_redacted_by_default(tmp_path):
-    run = make_run(tmp_path, misses_one)
-    out = runner.export_run(run, tmp_path / "copy")
-    data = report.build(out)
-    assert data.redacted and report.build(out, redact=False).redacted is False
 
 
 def test_table_cells_are_escaped(tmp_path):

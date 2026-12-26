@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +12,8 @@ from fieldcheck.screening import (
     parse_criteria,
     prompt_sha256,
 )
+
+ROOT = Path(__file__).parent.parent
 
 CRITERIA = """# Small classes
 
@@ -47,10 +50,18 @@ class TestCriteria:
         assert "Are the pupils K-12?" in prompt
         assert "citation" not in prompt and "Full-text criterion" not in prompt
 
-    def test_prompt_hash_is_stable_and_sensitive(self):
-        a = build_system_prompt(CRITERIA)
-        assert prompt_sha256(a) == prompt_sha256(a)
-        assert prompt_sha256(a) != prompt_sha256(a + " ")
+    def test_published_prompts_and_their_hashes_still_rebuild(self):
+        # Runs are matched by this hash, so neither a prompt version nor the answer schema may change.
+        versions = set()
+        for name in ("filges-2018-dev-v1", "filges-2018-test-v2"):
+            run = ROOT / "examples" / name
+            meta = json.loads((run / "config.json").read_text(encoding="utf-8"))
+            criteria = (run / meta["config"]["criteria"]).read_text(encoding="utf-8")
+            prompt = build_system_prompt(criteria, meta["prompt_version"])
+            assert prompt == (run / "prompt.txt").read_text(encoding="utf-8")
+            assert prompt_sha256(prompt) == meta["prompt_sha256"] != prompt_sha256(prompt + " ")
+            versions.add(meta["prompt_version"])
+        assert versions == {"screening-v1", "screening-v2"}
 
 
 class TestParseAnswer:

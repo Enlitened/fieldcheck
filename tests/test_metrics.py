@@ -104,12 +104,6 @@ class TestKappa:
         low, high = m.bootstrap_interval(m.cohen_kappa, a, b, iterations=500, seed=1)
         assert low < m.cohen_kappa(a, b) < high
 
-    def test_bootstrap_is_reproducible(self):
-        a, b = [I, E, I, E, E] * 4, [I, E, E, E, I] * 4
-        assert m.bootstrap_interval(m.cohen_kappa, a, b, 200, seed=7) == m.bootstrap_interval(
-            m.cohen_kappa, a, b, 200, seed=7
-        )
-
     def test_bootstrap_draws_never_change(self):
         # Published reports quote these intervals: a faster way to draw must give the same ones.
         a, b = [I, E, I, E, E] * 4, [I, E, E, E, I] * 4
@@ -117,6 +111,19 @@ class TestKappa:
             -0.23711340206185566,
             0.5652173913043479,
         )
+
+    @pytest.mark.parametrize("n, iterations", [(1, 9), (3, 60), (4, 60), (255, 20), (257, 20), (65535, 1)])
+    def test_counting_draws_in_bulk_changes_no_resample(self, n, iterations):
+        a = [I if i % 3 == 0 else E for i in range(n)]
+        b = [U if i % 7 == 0 else a[i] for i in range(n)]
+        bulk = m._resampled_kappas(a, b, iterations, seed=7)
+        assert [str(k) for k in bulk] == [str(k) for k in m._resampled(m.cohen_kappa, a, b, iterations, 7)]
+
+    @pytest.mark.parametrize("n, kinds", [(65536, 2), (600, 300)])
+    def test_too_many_items_or_pairs_to_count_in_bulk(self, n, kinds):
+        a, b = [str(i % kinds) for i in range(n)], [str(i % 7 % kinds) for i in range(n)]
+        plain = m.bootstrap_interval(lambda x, y: m.cohen_kappa(x, y), a, b, iterations=1)
+        assert m.bootstrap_interval(m.cohen_kappa, a, b, iterations=1) == plain
 
 
 class TestWss:

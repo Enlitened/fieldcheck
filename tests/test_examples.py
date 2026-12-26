@@ -2,6 +2,7 @@
 
 import functools
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -51,15 +52,26 @@ def test_published_verdicts(name):
     assert built(name).verdict.mode == EXPECTED[name]
 
 
+def test_published_kappa_intervals():
+    """The bootstrap behind each report's kappa interval gives the same digits as when it was published."""
+    dev, test = built("filges-2018-dev-v1"), built("butink-2023-test-v2")
+    assert dev.routed.kappa_ci == (0.4567659119272599, 0.8495791474341571)
+    assert dev.alone.kappa_ci == (0.399620698997561, 0.8304773561811507)
+    assert test.routed.kappa_ci == (0.23149340996927953, 0.39010038206527264)
+    assert test.alone.kappa_ci == (0.2515066291683398, 0.46960863541907133)
+
+
 def test_every_example_is_listed():
     assert {p.name for p in EXAMPLES.iterdir() if p.is_dir()} == set(EXPECTED) | {"stability"}
     assert len([p for p in STABILITY.iterdir() if p.is_dir()]) == 2 * 3 * 5
 
 
-def test_published_comparison_rebuilds(tmp_path):
+def test_published_comparison_rebuilds(tmp_path, monkeypatch):
     """docs/compare.html's numbers come from the committed runs and failure codes."""
     from fieldcheck import comparison
 
+    # the same data report.build gives, without building every run a second time
+    monkeypatch.setattr(comparison, "build", lambda folder, redact=None: built(folder.name))
     folders = [EXAMPLES / n for n in EXPECTED if "-test-" in n] + sorted(STABILITY.iterdir())
     codes = EXAMPLES.parent / "cases" / "systematic-review" / "failure_codes.csv"
     second = codes.with_name("failure_codes_second_pass.csv")
@@ -79,7 +91,12 @@ def test_published_comparison_rebuilds(tmp_path):
     lone = {r for r in c.reviews if c.lone_pass(r)}
     assert lone == {"Sanchez-Gomez_2024", "van_der_Valk_2021"}
     assert c.best("van_der_Valk_2021") == (CAUTIOUS, ["claude-sonnet-5-5"])
-    assert "provisional: only one model reached it" in (tmp_path / "compare.html").read_text(encoding="utf-8")
+    page = (tmp_path / "compare.html").read_text(encoding="utf-8")
+    assert "provisional: only one model reached it" in page
+    # every figure in the committed page's tables, and every dot on its chart
+    figures = re.compile(r'<td class="num">.*?</td>|<g class="mark">.*?</g>', re.DOTALL)
+    published = figures.findall((EXAMPLES.parent / "docs" / "compare.html").read_text(encoding="utf-8"))
+    assert len(published) > 200 and figures.findall(page) == published
     # the cautious filter's rule: Sonnet kept 9 includes Haiku's confident excludes dropped, 1 the other way
     cautious = {(r.model_a, r.model_b): (r.only_a, r.only_b) for r in c.cautious_pairs}
     assert cautious[("claude-haiku-5-5", "claude-sonnet-5-5")] == (1, 9)

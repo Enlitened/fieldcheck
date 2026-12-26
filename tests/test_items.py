@@ -69,9 +69,9 @@ class TestSplit:
         ]
 
     def test_stratified(self):
-        dev, test = stratified_split(self.items(20, 80), dev_fraction=0.3)
-        assert len(dev) == 30 and len(test) == 70
-        assert sum(i.label == "include" for i in dev) == 6
+        dev, test = stratified_split(self.items(22, 79), dev_fraction=0.3)
+        assert len(dev) == 31 and len(test) == 70  # 6.6 includes and 23.7 excludes, each rounded
+        assert sum(i.label == "include" for i in dev) == 7
 
     def test_disjoint_and_complete(self):
         items = self.items(13, 57)
@@ -80,9 +80,12 @@ class TestSplit:
         assert sorted(ids) == sorted(i.id for i in items)
         assert len(set(ids)) == len(ids)
 
-    def test_deterministic(self):
-        items = self.items(10, 40)
-        assert stratified_split(items) == stratified_split(list(items))
+    def test_membership_never_changes(self):
+        # Published test sets are cut by this split: neither a new version nor file order may move a record.
+        items = self.items(10, 10)
+        for order in (items, items[::-1]):
+            dev, _ = stratified_split(order)
+            assert {i.id for i in dev} == {"n0", "n5", "n6", "p1", "p5", "p7"}
 
     def test_seed_changes_membership(self):
         items = self.items(10, 40)

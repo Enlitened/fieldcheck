@@ -74,7 +74,7 @@ class TestPaired:
 
     def test_mismatched_labels_are_an_error(self):
         with pytest.raises(ValueError, match="different human labels"):
-            paired([p("1", "include", "include", 5)], [p("1", "exclude", "include", 5)], "a", "b", "include")
+            paired([p("1", "include", "include", 5)], [p("1", "exclude", "include", 5)], "a", "b")
 
     def test_pool_adds_reviews_up(self):
         r1 = paired([p("1", "include", "include", 5)], [p("1", "include", "exclude", 5)], "a", "b")

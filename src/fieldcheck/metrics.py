@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import math
 import random
+import struct
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from operator import itemgetter
 
 POSITIVE = "include"
 NEGATIVE = "exclude"
@@ -138,12 +140,67 @@ def cohen_kappa(a: Sequence[str], b: Sequence[str]) -> float:
     n = len(a)
     if n == 0:
         return math.nan
-    observed = sum(x == y for x, y in zip(a, b, strict=True)) / n
-    ca, cb = Counter(a), Counter(b)
-    expected = sum(ca[k] * cb[k] for k in ca.keys() | cb.keys()) / (n * n)
+    return _kappa(Counter(zip(a, b, strict=True)), n)
+
+
+def _kappa(pairs: Mapping[tuple[str, str], int], n: int) -> float:
+    """Kappa from how often each pair of labels (first rater's, second rater's) occurs in ``n`` items."""
+    agree, ca, cb = 0, {}, {}
+    for (x, y), count in pairs.items():
+        ca[x] = ca.get(x, 0) + count
+        cb[y] = cb.get(y, 0) + count
+        if x == y:
+            agree += count
+    observed = agree / n
+    expected = sum(count * cb.get(k, 0) for k, count in ca.items()) / (n * n)
     if expected == 1:
         return math.nan
     return (observed - expected) / (1 - expected)
+
+
+def _resampled(
+    statistic: Callable[[list[str], list[str]], float],
+    a: Sequence[str],
+    b: Sequence[str],
+    iterations: int,
+    seed: int,
+) -> Iterator[float]:
+    """``statistic`` on each bootstrap resample of the pairs."""
+    n = len(a)
+    rng = random.Random(seed)
+    for _ in range(iterations):
+        idx = [rng.randrange(n) for _ in range(n)]
+        yield statistic([a[i] for i in idx], [b[i] for i in idx])
+
+
+def _resampled_kappas(a: Sequence[str], b: Sequence[str], iterations: int, seed: int) -> Iterator[float]:
+    """``_resampled(cohen_kappa, ...)``, with exactly the same numbers, in a fraction of the time.
+
+    Kappa needs only how often each pair of labels was drawn, so draws are counted in bulk.
+    ``rng.randrange(n)`` takes a 32-bit word from the generator, keeps its top
+    ``n.bit_length()`` bits, and takes another word if that comes to n or more. Here a table
+    maps the top 16 bits of a word straight to the number of the drawn item's pair, or to 0
+    for "take another". The draws are the same ones, so published intervals don't move.
+    """
+    n = len(a)
+    pairs = list(zip(a, b, strict=True))
+    numbers = {pair: k for k, pair in enumerate(dict.fromkeys(pairs), start=1)}
+    table = bytearray(1 << 16)
+    width = len(table) >> n.bit_length()  # how many 16-bit values share the same top bits
+    for i, pair in enumerate(pairs):
+        table[i * width : (i + 1) * width] = bytes([numbers[pair]]) * width
+    words = max(4096, 1 << n.bit_length())  # taken at a time: enough for about n draws or more
+    top_halves = struct.Struct("<" + "2xH" * words)
+    rng = random.Random(seed)
+    drawn, start = b"", 0
+    for _ in range(iterations):
+        end = start + n
+        while len(drawn) < end:
+            looked_up = bytes(itemgetter(*top_halves.unpack(rng.randbytes(4 * words)))(table))
+            drawn = drawn[start:] + looked_up.translate(None, b"\0")
+            start, end = 0, n
+        yield _kappa({pair: drawn.count(k, start, end) for pair, k in numbers.items()}, n)
+        start = end
 
 
 def bootstrap_interval(
@@ -159,20 +216,11 @@ def bootstrap_interval(
     n = len(a)
     if n == 0:
         return (math.nan, math.nan)
-    # rng.randrange(n) written out, because millions of calls to it were most of a report's
-    # build time. It draws the same numbers, so published intervals don't move.
-    getrandbits = random.Random(seed).getrandbits
-    bits = n.bit_length()
-    values = []
-    for _ in range(iterations):
-        idx = []
-        while len(idx) < n:
-            i = getrandbits(bits)
-            if i < n:
-                idx.append(i)
-        v = statistic([a[i] for i in idx], [b[i] for i in idx])
-        if not math.isnan(v):
-            values.append(v)
+    if statistic is cohen_kappa and n < 1 << 16 and len(set(zip(a, b, strict=True))) < 256:
+        resampled = _resampled_kappas(a, b, iterations, seed)
+    else:
+        resampled = _resampled(statistic, a, b, iterations, seed)
+    values = [v for v in resampled if not math.isnan(v)]
     if not values:
         return (math.nan, math.nan)
     values.sort()

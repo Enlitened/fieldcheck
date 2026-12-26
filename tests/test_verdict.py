@@ -140,9 +140,9 @@ class TestSampleSize:
         assert positives_needed(0.95, misses=2) == 142
 
     def test_extreme_target_is_fast(self):
-        start = time.perf_counter()
+        start = time.process_time()  # this process's own work, so a busy machine can't fail it
         n = positives_needed(0.99999999)
-        assert n > 300_000_000 and time.perf_counter() - start < 0.1
+        assert n > 300_000_000 and time.process_time() - start < 0.1
 
     def test_rejects_silly_inputs(self):
         with pytest.raises(ValueError):

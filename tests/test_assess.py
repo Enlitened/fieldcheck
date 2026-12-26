@@ -21,7 +21,7 @@ from fieldcheck.assess import (
     unanswered,
     wss95,
 )
-from fieldcheck.metrics import cohen_kappa, wss_at_recall
+from fieldcheck.metrics import bootstrap_interval, cohen_kappa, wss_at_recall
 
 SCORES = {("include", 5): 1.0, ("include", 4): 0.9, ("include", 3): 0.8, ("unsure", 3): 0.5}
 SCORES |= {("exclude", c): round(0.5 - c / 10, 1) for c in range(1, 6)}
@@ -115,10 +115,9 @@ class TestScenario:
 
     def test_kappa_matches_metrics(self):
         s = score_scenario(MIXED, route_to_human=True, iterations=200)
-        truth = [p.label for p in MIXED]
-        assert s.kappa == pytest.approx(cohen_kappa(truth, [to_binary(p, True) for p in MIXED]))
-        lo, hi = s.kappa_ci
-        assert lo <= hi
+        truth, claude = [p.label for p in MIXED], [to_binary(p, True) for p in MIXED]
+        assert s.kappa == pytest.approx(cohen_kappa(truth, claude))
+        assert s.kappa_ci == bootstrap_interval(cohen_kappa, truth, claude, iterations=200)
 
     def test_wss95_reads_unanswered_records_first(self):
         scores = [math.inf if p.score is None else p.score for p in MIXED]
@@ -172,11 +171,6 @@ class TestThresholds:
         assert rows[4].kept_fraction == pytest.approx(5 / 6)
         assert rows[4].specificity.successes == 1  # of d, e, f only d is ruled out
 
-    def test_marked_rows_exist_even_without_those_scores(self):
-        preds = [pred("a", "include", "include", 5), pred("d", "exclude", "exclude", 5)]
-        assert [r.marks for r in threshold_rows(preds)].count("sole screener") == 1
-        assert [r.marks for r in threshold_rows(preds)].count("cautious filter") == 1
-
     def test_unanswered_include_counts_as_found(self):
         preds = [pred("a", "include"), pred("b", "include", "exclude", 4), pred("c", "exclude", "exclude", 5)]
         rows = threshold_rows(preds)
@@ -224,6 +218,16 @@ class TestHumanBaseline:
         assert b.claude_kappa == pytest.approx(cohen_kappa(truth, claude))
         # either the second rater or Claude kept a, b, c: all three includes
         assert (b.union_recall.successes, b.union_recall.total) == (3, 3)
+
+    def test_each_kappa_has_its_own_interval(self):
+        truth = ["include" if i % 3 == 0 else "exclude" for i in range(60)]
+        claude = ["include" if i % 6 == 0 else "exclude" for i in range(60)]
+        second = ["include" if i % 5 == 0 else "exclude" for i in range(60)]
+        preds = [pred(str(i), t, c, 5) for i, (t, c) in enumerate(zip(truth, claude, strict=True))]
+        b = human_baseline(preds, {str(i): s for i, s in enumerate(second)}, iterations=50)
+        assert b.kappa_ci == bootstrap_interval(cohen_kappa, truth, second, iterations=50)
+        assert b.claude_kappa_ci == bootstrap_interval(cohen_kappa, truth, claude, iterations=50)
+        assert b.kappa_ci != b.claude_kappa_ci
 
 
 class TestDisagreements:

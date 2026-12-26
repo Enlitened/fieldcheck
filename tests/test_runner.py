@@ -1,6 +1,7 @@
 import csv
 import json
 import math
+from pathlib import Path
 
 import anthropic
 import httpx2
@@ -205,15 +206,15 @@ class TestDirectRun:
         assert all("fallbacks" not in c for c in client.direct_calls)
 
     def test_opus_and_sonnet_ask_for_server_side_fallbacks(self, case):
-        client = FakeClient(
-            lambda p: {"type": "succeeded", "message": message(answer(), model="claude-opus-5")}
-        )
-        run, prepared = start(client, make_cfg(case, mode="sync", limit=3, model="claude-opus-5-5"))
-        summary = runner.execute(client, run, prepared, echo=no_sleep)
-        assert all(
-            c["fallbacks"] == "default" and c["betas"] == [runner.FALLBACK_BETA] for c in client.direct_calls
-        )
-        assert summary["served_by_other_model"] == 3
+        for model in ("claude-opus-5-5", "claude-sonnet-5-5"):
+            client = FakeClient(
+                lambda p: {"type": "succeeded", "message": message(answer(), model="claude-opus-5")}
+            )
+            run, prepared = start(client, make_cfg(case, mode="sync", limit=3, model=model))
+            summary = runner.execute(client, run, prepared, echo=no_sleep)
+            asked = [(c["fallbacks"], c["betas"]) for c in client.direct_calls]
+            assert asked == [("default", [runner.FALLBACK_BETA])] * 3
+            assert summary["served_by_other_model"] == 3
 
     def test_connection_errors_are_recorded_then_retried(self, case):
         failures = {}
@@ -479,9 +480,6 @@ def test_purpose_is_checked(case):
 
 def test_offline_estimate_errs_high_on_every_case_study_run():
     """The offline guess must not undercount: compare it with what each committed test run used."""
-    import json
-    from pathlib import Path
-
     data = Path(__file__).parent.parent / "data" / "cases"
     examples = sorted((Path(__file__).parent.parent / "examples").glob("*-test-v2"))
     checked = 0
@@ -497,6 +495,4 @@ def test_offline_estimate_errs_high_on_every_case_study_run():
         assert est.prefix_tokens >= usage["cache_read_input_tokens"] / (n - 1), ex.name
         checked += 1
     if not checked:
-        import pytest
-
         pytest.skip(f"case-study records not downloaded to {data}")

@@ -3,8 +3,6 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from fieldcheck import cli, governance
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
@@ -110,10 +108,16 @@ def test_cli_rejects_a_folder_that_is_not_a_run(tmp_path, capsys):
     assert "not a fieldcheck run folder" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("folder", sorted(p.name for p in EXAMPLES.iterdir() if (p / "config.json").exists()))
-def test_every_example_renders(folder):
-    md = governance.render_markdown(governance.load_facts(EXAMPLES / folder))
-    assert md.startswith("### Run facts:")
+def test_every_example_renders():
+    folders = sorted(p.parent for p in EXAMPLES.glob("*/config.json"))
+    assert folders
+    for folder in folders:
+        f = governance.load_facts(folder)
+        rows = (folder / "predictions.csv").read_text(encoding="utf-8").count("\n") - 1
+        assert f.records_sent == f.records_planned == rows, folder.name
+        md = governance.render_markdown(f)
+        assert md.startswith(f"### Run facts: {f.name}"), folder.name
+        assert f"| Records sent | {rows:,} |" in md, folder.name
 
 
 def test_fallback_models_match_the_runner():

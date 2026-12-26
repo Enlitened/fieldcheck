@@ -12,6 +12,7 @@ so it works offline and prints cleanly.
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
 import json
 import math
@@ -485,6 +486,7 @@ def _money(x: float) -> str:
     return f"${x:,.2f}"
 
 
+@functools.cache  # so each template is compiled once
 def _environment() -> Environment:
     env = Environment(
         loader=PackageLoader("fieldcheck", "templates"),
